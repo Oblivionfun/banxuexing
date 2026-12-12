@@ -40,11 +40,11 @@ export function blobPath(root: string, sha256: string, variant: Variant): string
   const shard = sha256.slice(0, 2);
   switch (variant) {
     case "original":
-      return path.join(root, "uploads", "originals", shard, sha256);
+      return path.join(/* turbopackIgnore: true */ root, "uploads", "originals", shard, sha256);
     case "preview":
-      return path.join(root, "uploads", "previews", shard, `${sha256}.webp`);
+      return path.join(/* turbopackIgnore: true */ root, "uploads", "previews", shard, `${sha256}.webp`);
     case "thumb":
-      return path.join(root, "uploads", "thumbs", shard, `${sha256}.webp`);
+      return path.join(/* turbopackIgnore: true */ root, "uploads", "thumbs", shard, `${sha256}.webp`);
     default: {
       const unreachable: never = variant;
       return unreachable;
@@ -53,7 +53,7 @@ export function blobPath(root: string, sha256: string, variant: Variant): string
 }
 
 function tmpDir(root: string): string {
-  return path.join(root, "tmp");
+  return path.join(/* turbopackIgnore: true */ root, "tmp");
 }
 
 async function exists(file: string): Promise<boolean> {
@@ -82,7 +82,7 @@ export async function receiveStream(
   maxBytes: number,
 ): Promise<ReceivedUpload> {
   await fsp.mkdir(tmpDir(root), { recursive: true });
-  const tmpPath = path.join(tmpDir(root), `${randomUUID()}.part`);
+  const tmpPath = path.join(/* turbopackIgnore: true */ tmpDir(root), `${randomUUID()}.part`);
   const handle = await fsp.open(tmpPath, "w");
   const hash = createHash("sha256");
   let size = 0;
@@ -121,7 +121,7 @@ async function writeDerivative(
   quality: number,
 ): Promise<{ width: number; height: number }> {
   await fsp.mkdir(tmpDir(root), { recursive: true });
-  const tmp = path.join(tmpDir(root), `${randomUUID()}.webp`);
+  const tmp = path.join(/* turbopackIgnore: true */ tmpDir(root), `${randomUUID()}.webp`);
   const info = await sharp(source, { failOn: "none" })
     .rotate()
     .resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true })
@@ -187,7 +187,7 @@ export async function commitUpload(
 /** 把内存中的文件按上传同样的流程存入（用于写入演示数据）。 */
 export async function storeBuffer(root: string, buffer: Buffer, originalName: string): Promise<StoredBlob> {
   await fsp.mkdir(tmpDir(root), { recursive: true });
-  const tmpPath = path.join(tmpDir(root), `${randomUUID()}.part`);
+  const tmpPath = path.join(/* turbopackIgnore: true */ tmpDir(root), `${randomUUID()}.part`);
   await fsp.writeFile(tmpPath, buffer);
   const sha256 = createHash("sha256").update(buffer).digest("hex");
   return commitUpload(root, { tmpPath, sha256, size: buffer.length }, originalName);

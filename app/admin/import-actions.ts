@@ -1,24 +1,21 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { applyFeedback } from "@/lib/services/feedback";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import { applySchema, type ApplyInput, type ApplyResult } from "@/lib/feedback";
 import { structureGroupMessageWithAi } from "@/lib/ai";
 import { requireAdmin } from "@/lib/auth";
-import { STUDENT_ID, getDb } from "@/lib/db";
-import { lessons, subjects } from "@/lib/db/schema";
 import { isAiConfigured } from "@/lib/env";
 import { fieldErrorsOf } from "@/lib/form";
 import {
   parseGroupMessage,
   suggestLesson,
-  type GroupMessageKind,
   type LessonCandidate,
   type ParsedGroupMessage,
 } from "@/lib/group-message";
 import { hasNotes, hasPlan } from "@/lib/lesson";
-import { getLesson, getSubjectById, listLessonsAround, listSubjects, logActivity } from "@/lib/queries";
-import { formatMonthDay, isDateString, isTimeString, todayKey, toMinutes } from "@/lib/time";
+import { getInboxItem, listLessonsAround, listSubjects } from "@/lib/queries";
+import { isDateString, todayKey } from "@/lib/time";
 
 export type AnalyzeResult =
   | {
@@ -44,13 +41,14 @@ function lessonCandidates(subjectId: number, date: string): LessonCandidate[] {
   }));
 }
 
-export async function analyzeGroupMessageAction(raw: string): Promise<AnalyzeResult> {
+export async function analyzeGroupMessageAction(raw: string, itemId?: number): Promise<AnalyzeResult> {
   await requireAdmin();
   const text = raw.trim();
   if (!text) return { ok: false, error: "请先粘贴老师在群里发的消息" };
   if (text.length > 8000) return { ok: false, error: "内容太长了，请一次粘贴一条消息" };
 
-  const today = todayKey();
+  const item = itemId ? getInboxItem(itemId) : undefined;
+  const today = todayKey(item?.createdAt);
   const subjectNames = listSubjects().map(({ id, name }) => ({ id, name }));
   const rules = parseGroupMessage(text, { subjects: subjectNames, today });
   let parsed = rules;
@@ -88,50 +86,6 @@ export async function lessonCandidatesAction(subjectId: number, date: string): P
   return lessonCandidates(subjectId, date);
 }
 
-const applySchema = z
-  .object({
-    kind: z.enum(["plan", "notes"]),
-    subjectId: z.number().int().positive("请选择科目"),
-    lessonId: z.number().int().positive().nullable(),
-    date: z.string().refine(isDateString, "请选择日期"),
-    startTime: z.string(),
-    endTime: z.string(),
-    topic: z.string().trim().max(100, "主题最多 100 字"),
-    planMd: z.string().trim().max(10000, "内容太长了"),
-    planPrep: z.string().trim().max(5000, "内容太长了"),
-    summary: z.string().trim().max(20000, "内容太长了"),
-    homework: z.string().trim().max(5000, "内容太长了"),
-    prep: z.string().trim().max(5000, "内容太长了"),
-    teacherName: z.string().trim().max(20, "老师称呼最多 20 字"),
-  })
-  .superRefine((data, ctx) => {
-    if (data.lessonId !== null) return;
-    if (!isTimeString(data.startTime)) ctx.addIssue({ code: "custom", path: ["startTime"], message: "请填写开始时间" });
-    if (!isTimeString(data.endTime)) ctx.addIssue({ code: "custom", path: ["endTime"], message: "请填写结束时间" });
-    else if (isTimeString(data.startTime) && toMinutes(data.endTime) <= toMinutes(data.startTime)) {
-      ctx.addIssue({ code: "custom", path: ["endTime"], message: "结束时间要晚于开始时间" });
-    }
-  });
-
-export type ApplyInput = z.input<typeof applySchema>;
-
-export type ApplyResult =
-  | { ok: true; lessonId: number; message: string }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
-
-function kindLabel(kind: GroupMessageKind): string {
-  switch (kind) {
-    case "plan":
-      return "课前计划";
-    case "notes":
-      return "课后纪要";
-    default: {
-      const unreachable: never = kind;
-      return unreachable;
-    }
-  }
-}
-
 export async function applyGroupMessageAction(input: ApplyInput): Promise<ApplyResult> {
   await requireAdmin();
   const parsed = applySchema.safeParse(input);
@@ -139,56 +93,7 @@ export async function applyGroupMessageAction(input: ApplyInput): Promise<ApplyR
     return { ok: false, error: "有几项需要修改，请看标红的地方。", fieldErrors: fieldErrorsOf(parsed.error) };
   }
   const data = parsed.data;
-  const subject = getSubjectById(data.subjectId);
-  if (!subject) return { ok: false, error: "科目不存在，请刷新页面" };
-
-  const content =
-    data.kind === "plan"
-      ? { planMd: data.planMd, planPrep: data.planPrep }
-      : { summaryMd: data.summary, homework: data.homework, prep: data.prep, status: "done" as const, source: "wechat" as const };
-  const empty = data.kind === "plan" ? !data.planMd && !data.planPrep : !data.summary && !data.homework && !data.prep;
-  if (empty) return { ok: false, error: `${kindLabel(data.kind)}是空的，请检查一下内容` };
-
-  const db = getDb();
-  let lessonId = data.lessonId;
-  let date = data.date;
-  if (lessonId !== null) {
-    const existing = getLesson(lessonId);
-    if (!existing) return { ok: false, error: "这节课不存在，可能已被删除，请重新选择" };
-    if (existing.lesson.subjectId !== data.subjectId) return { ok: false, error: "选中的课和科目对不上，请重新选择" };
-    date = existing.lesson.date;
-    db.update(lessons)
-      .set({ ...content, ...(data.topic ? { topic: data.topic } : {}) })
-      .where(eq(lessons.id, lessonId))
-      .run();
-  } else {
-    lessonId = db
-      .insert(lessons)
-      .values({
-        studentId: STUDENT_ID,
-        subjectId: data.subjectId,
-        date: data.date,
-        startTime: data.startTime,
-        endTime: data.endTime,
-        topic: data.topic,
-        ...content,
-      })
-      .returning({ id: lessons.id })
-      .get().id;
-  }
-
-  const teacherChanged = Boolean(data.teacherName) && data.teacherName !== subject.teacherName;
-  if (teacherChanged) {
-    db.update(subjects).set({ teacherName: data.teacherName }).where(eq(subjects.id, subject.id)).run();
-  }
-  logActivity({
-    action: data.kind === "plan" ? "lesson.plan" : "lesson.notes",
-    entityType: "lesson",
-    entityId: lessonId,
-    summary: `导入群消息：${subject.name} ${formatMonthDay(date)}${kindLabel(data.kind)}${
-      teacherChanged ? `，老师改为${data.teacherName}` : ""
-    }`,
-  });
-  revalidatePath("/", "layout");
-  return { ok: true, lessonId, message: `已写入${subject.name} ${formatMonthDay(date)}的${kindLabel(data.kind)}` };
+  const result = applyFeedback(data);
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }

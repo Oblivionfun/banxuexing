@@ -16,6 +16,9 @@ cp -a public "$runtime/public"
 rm -rf test-results/e2e-data
 mkdir -p test-results/e2e-data
 
+mkdir -p "$runtime/scripts"
+cp scripts/render-report.py "$runtime/scripts/"
+export PYTHONPATH="$project/data/reportlib"
 cd "$runtime"
 export NODE_ENV=production
 export PORT=3300

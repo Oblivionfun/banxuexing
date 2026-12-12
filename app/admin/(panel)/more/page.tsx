@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  Presentation,
   CalendarClock,
+  CalendarCheck,
   ChevronRight,
   ExternalLink,
   GraduationCap,
@@ -14,6 +16,15 @@ import { PageHeader } from "@/components/admin/page-header";
 export const metadata: Metadata = { title: "更多" };
 
 const ITEMS = [
+  { href: "/admin/inbox", label: "待确认箱", description: "处理企微消息和会议转写", icon: MessageSquareText },
+  { href: "/materials/review", label: "学习报告", description: "21 天学习回顾和全年陪伴方案", icon: GraduationCap },
+  { href: "/admin/courseware", label: "AI 备课", description: "制作 PPTX，发布讲解和自测", icon: Presentation },
+  {
+    href: "/admin/requests",
+    label: "演示预约",
+    description: "查看机构预约和联系进度",
+    icon: CalendarCheck,
+  },
   {
     href: "/admin/import",
     label: "导入群消息",

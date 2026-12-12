@@ -19,6 +19,8 @@ export function proxy(request: NextRequest) {
   const env = getEnv();
   const admin = isAdminCookie(request.cookies.get(ADMIN_COOKIE)?.value, env);
 
+  if (pathname === "/welcome" || pathname === "/covers/flight.webp") return NextResponse.next();
+
   if (pathname === "/admin/login") {
     return admin ? redirectTo(request, "/admin") : NextResponse.next();
   }
@@ -35,6 +37,7 @@ export function proxy(request: NextRequest) {
   const viewer = admin || isViewCookie(request.cookies.get(VIEW_COOKIE)?.value, env);
   if (viewer) return NextResponse.next();
 
+  if (pathname === "/") return redirectTo(request, "/welcome");
   if (pathname.startsWith("/api/")) return unauthorized("请通过工作人员发送的链接打开");
   return redirectTo(request, "/denied");
 }

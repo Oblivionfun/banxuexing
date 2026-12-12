@@ -26,7 +26,7 @@ const HIDDEN_PATHS = /^\/admin\/lessons\/.+/;
 
 function isCurrent(href: string, pathname: string) {
   if (href === "/admin") return pathname === "/admin";
-  if (href === "/admin/more") return !PRIMARY.some((path) => pathname.startsWith(path));
+  if (href === "/admin/more") return pathname !== "/admin" && !PRIMARY.some((path) => pathname.startsWith(path));
   return pathname.startsWith(href);
 }
 

@@ -11,13 +11,14 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <div className="min-h-dvh">
       <BrandBar home="/admin">
-        <span className="rounded bg-white/15 px-1.5 py-0.5 text-xs font-medium tracking-[0.04em]">
+        <span className="hidden sm:block rounded bg-white/15 px-1.5 py-0.5 text-xs font-medium tracking-[0.04em]">
           管理
         </span>
         <div className="ml-auto flex items-center gap-1">
+          <Link className="inline-flex min-h-11 items-center px-2 text-sm" href="/welcome">官网</Link>
           <Link
             href="/"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-white/90 hover:bg-white/10 hover:text-white"
+            className="inline-flex h-11 items-center gap-1.5 rounded-md px-2.5 text-sm text-white/90 hover:bg-white/10 hover:text-white"
           >
             <ExternalLink className="size-4" />
             <span className="hidden sm:inline">家长看到的页面</span>
@@ -26,7 +27,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           <form action={logoutAction}>
             <button
               type="submit"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-white/90 hover:bg-white/10 hover:text-white"
+              className="inline-flex h-11 items-center gap-1.5 rounded-md px-2.5 text-sm text-white/90 hover:bg-white/10 hover:text-white"
             >
               <LogOut className="size-4" />
               <span className="hidden sm:inline">退出</span>

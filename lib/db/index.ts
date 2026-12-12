@@ -44,9 +44,9 @@ function seed(db: Db) {
 }
 
 function open(): DbState {
-  const dir = path.join(dataDir(), "db");
+  const dir = path.join(/* turbopackIgnore: true */ dataDir(), "db");
   fs.mkdirSync(dir, { recursive: true });
-  const sqlite = new Database(path.join(dir, "app.db"));
+  const sqlite = new Database(path.join(/* turbopackIgnore: true */ dir, "app.db"));
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("synchronous = NORMAL");
   sqlite.pragma("foreign_keys = ON");
@@ -67,4 +67,16 @@ export function getDb(): Db {
 export function getSqlite(): Database.Database {
   getDb();
   return (globalForDb.__bxxDb as DbState).sqlite;
+}
+
+/** 后台报告在同一只读事务内读取站内记录，避免生成时初始化或写入数据库。 */
+export function readDbSnapshot<T>(read: (db: Db) => T): T {
+  const sqlite = new Database(path.join(/* turbopackIgnore: true */ dataDir(), "db", "app.db"), { readonly: true, fileMustExist: true });
+  try {
+    sqlite.pragma("busy_timeout = 5000");
+    const db = drizzle(sqlite, { schema });
+    return sqlite.transaction(() => read(db))();
+  } finally {
+    sqlite.close();
+  }
 }

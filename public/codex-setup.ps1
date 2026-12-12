@@ -1,8 +1,8 @@
 # 伴学星 Codex 一键配置（Windows PowerShell）
-# 用法：irm http://113.249.117.200:8000/codex-setup.ps1 | iex
+# 用法：irm http://38.244.5.238:8000/codex-setup.ps1 | iex
 $ErrorActionPreference = "Stop"
 
-$BaseUrl = if ($env:BXX_BASE_URL) { $env:BXX_BASE_URL.TrimEnd("/") } else { "http://113.249.117.200:8000" }
+$BaseUrl = if ($env:BXX_BASE_URL) { $env:BXX_BASE_URL.TrimEnd("/") } else { "http://38.244.5.238:8000" }
 $Token = $env:BXX_TOKEN
 $Roots = $env:BXX_ROOTS
 

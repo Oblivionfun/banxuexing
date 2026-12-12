@@ -48,6 +48,7 @@ export function LessonForm({
     {},
   );
   const [subjectId, setSubjectId] = useState(initial.subjectId);
+  const [date, setDate] = useState(initial.date);
   const [startTime, setStartTime] = useState(initial.startTime);
   const [endTime, setEndTime] = useState(initial.endTime);
   const [status, setStatus] = useState<LessonStatus>(initial.status);
@@ -115,8 +116,8 @@ export function LessonForm({
                 name="date"
                 type="date"
                 required
-                defaultValue={initial.date}
-                onChange={markTimeEdited}
+                value={date}
+                onChange={e => { setDate(e.target.value); markTimeEdited(); }}
                 className="field"
               />
             </Field>
@@ -149,6 +150,14 @@ export function LessonForm({
             </Field>
           </div>
 
+          {lessonId && (date !== initial.date || startTime !== initial.startTime || endTime !== initial.endTime || status !== initial.status) && (
+            <div role="status" className="rounded-lg bg-brand-tint p-4">
+              <p className="font-semibold">改课预览</p>
+              <p>原安排　{initial.date} {initial.startTime}–{initial.endTime} · {lessonStatusLabel(initial.status)}</p>
+              <p>保存后　{date} {startTime}–{endTime} · {lessonStatusLabel(status)}</p>
+              <p className="mt-2 text-sm">关联课件和附件随课程保留，家长端课表同步变更。不会自动通知群聊。</p>
+            </div>
+          )}
           <Field label="状态">
             <Segmented
               label="状态"

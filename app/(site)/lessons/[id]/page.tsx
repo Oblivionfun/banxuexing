@@ -1,3 +1,4 @@
+import { ReviewList } from "@/components/site/review-list";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -73,6 +74,7 @@ export default async function LessonPage({ params }: PageProps<"/lessons/[id]">)
           {lesson.subject.teacherName ? <span>{lesson.subject.teacherName}</span> : null}
         </p>
       </header>
+      <ReviewList lessonId={lesson.id} />
 
       {lesson.status === "cancelled" ? (
         <p className="mt-8 rounded-md bg-secondary px-4 py-3 text-ink-2">这节课已取消。</p>

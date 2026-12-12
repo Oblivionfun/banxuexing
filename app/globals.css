@@ -71,6 +71,8 @@
 }
 
 :root {
+  --text-hero: clamp(2.125rem, 4.35vw, 4rem);
+  --text-hero--line-height: 1.25;
   color-scheme: light;
 
   --paper: #f4f6f9;

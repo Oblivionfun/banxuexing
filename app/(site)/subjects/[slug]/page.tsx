@@ -1,3 +1,4 @@
+import { ReviewList } from "@/components/site/review-list";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -72,6 +73,7 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
           </p>
         </div>
       </header>
+      <ReviewList subjectId={subject.id} />
 
       <nav aria-label="科目内容" className="mt-4 flex gap-1 border-b border-rule">
         {TABS.map((item) => (

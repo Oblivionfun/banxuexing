@@ -18,6 +18,9 @@ const schema = z.object({
   AI_BASE_URL: optionalString,
   AI_API_KEY: optionalString,
   AI_MODEL: optionalString,
+  OPENMAIC_ACCESS_CODE: optionalString,
+  OPENMAIC_LOCAL_PORT: z.preprocess((v) => v === "" ? undefined : v, z.coerce.number().int().min(1).max(65535).optional()),
+  OPENMAIC_LOCAL_CODE: optionalString,
   // 本地 MCP 的访问令牌；不配置时 /api/mcp 整体关闭
   MCP_TOKEN: z.preprocess(
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -60,4 +63,11 @@ export function getEnv(): Env {
 
 export function isAiConfigured(env: Env = getEnv()): boolean {
   return Boolean(env.AI_BASE_URL && env.AI_API_KEY && env.AI_MODEL);
+}
+
+export function classroomConfig(env: Env = getEnv()) {
+  if (env.OPENMAIC_LOCAL_PORT) {
+    return { mode: "local" as const, port: env.OPENMAIC_LOCAL_PORT, code: env.OPENMAIC_LOCAL_CODE };
+  }
+  if (env.OPENMAIC_ACCESS_CODE) return { mode: "cloud" as const, code: env.OPENMAIC_ACCESS_CODE };
 }

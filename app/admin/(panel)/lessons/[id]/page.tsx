@@ -39,6 +39,9 @@ export default async function EditLessonPage({ params, searchParams }: PageProps
         actions={
           <>
             <Button asChild variant="outline" size="sm">
+              <Link href={`/admin/courseware?lesson=${lesson.id}`}>用这节课备课</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
               <Link href={`/lessons/${lesson.id}`}>
                 <ExternalLink />
                 家长端效果

@@ -29,9 +29,9 @@ const nextConfig: NextConfig = {
   // file-type 运行时会动态 import("strtok3")，打进 bundle 后依赖追踪不到；作为外部包才会被完整带上
   serverExternalPackages: ["better-sqlite3", "sharp", "file-type"],
   // 运行时数据目录不能被打进构建产物
-  outputFileTracingExcludes: { "*": ["./data/**", "./e2e/**", "./tests/**", "./scripts/**"] },
+  outputFileTracingExcludes: { "*": ["./data/**", "./test-results/**", "./e2e/**", "./tests/**", "./scripts/**"] },
   // strtok3 的 Node 入口（lib/index.js 等）只通过 file-type 的动态 import 加载，追踪不到，需手动带上
-  outputFileTracingIncludes: { "*": ["./drizzle/**", "./demo/**", "./node_modules/strtok3/**"] },
+  outputFileTracingIncludes: { "*": ["./DESIGN.md", "./drizzle/**", "./demo/**", "./node_modules/strtok3/**"] },
   poweredByHeader: false,
   images: { unoptimized: true },
   experimental: {

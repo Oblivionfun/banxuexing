@@ -5,7 +5,7 @@
 ```text
 请运行这条命令，装好后新开一个 Codex 会话：
 
-curl -fsSL http://113.249.117.200:8000/codex-setup.sh | bash -s -- <令牌>
+curl -fsSL http://38.244.5.238:8000/codex-setup.sh | bash -s -- <令牌>
 
 以后我把文件拖进对话框，说“帮我上传到数学课本”就行。
 ```
@@ -63,7 +63,7 @@ openssl rand -hex 32
 - **上传时提示只能读取某些目录**：默认允许 `~/Desktop` 和 `~/Downloads`；要加目录，重跑命令并加第二个参数：
 
   ```bash
-  curl -fsSL http://113.249.117.200:8000/codex-setup.sh | bash -s -- <令牌> "$HOME/Desktop:$HOME/Downloads:$HOME/Documents"
+  curl -fsSL http://38.244.5.238:8000/codex-setup.sh | bash -s -- <令牌> "$HOME/Desktop:$HOME/Downloads:$HOME/Documents"
   ```
 
 - **Windows**：用 PowerShell 版本（见下）。
@@ -73,7 +73,7 @@ openssl rand -hex 32
 发这一条，粘贴到 PowerShell 或 Codex：
 
 ```powershell
-irm http://113.249.117.200:8000/codex-setup.ps1 | iex
+irm http://38.244.5.238:8000/codex-setup.ps1 | iex
 ```
 
 按提示粘贴令牌；允许目录直接回车就用 `桌面;下载`。脚本会自动装 Node（winget）、下载 MCP、写 `%USERPROFILE%\.codex\config.toml`，并验证连接。装好后同样是新开 Codex，把文件拖进去说“帮我上传到数学课本”。

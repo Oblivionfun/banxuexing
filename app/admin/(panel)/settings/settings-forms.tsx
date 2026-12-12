@@ -6,6 +6,7 @@ import { ActionButton, SubmitButton } from "@/components/admin/buttons";
 import { Field } from "@/components/admin/field";
 import { saveStudentAction, type FormState } from "../../actions";
 import { saveWebhookAction, testWebhookAction } from "../../notify-actions";
+import { saveCompanionReportAction } from "../../report-actions";
 
 function useToastOnSave(state: FormState) {
   useEffect(() => {
@@ -64,6 +65,22 @@ export function WebhookForm({ initial }: { initial: string }) {
           </ActionButton>
         ) : null}
       </div>
+    </form>
+  );
+}
+
+export function CompanionReportForm({ profile, plan }: { profile: string; plan: string }) {
+  const [state, action] = useActionState<FormState, FormData>(saveCompanionReportAction, {});
+  useToastOnSave(state);
+  return (
+    <form action={action} className="mt-4 space-y-4">
+      <Field label="学情" htmlFor="report-profile" hint="可填写成绩、目标和当前薄弱点。" error={state.fieldErrors?.profile}>
+        <textarea id="report-profile" name="profile" defaultValue={profile} maxLength={6000} className="field min-h-24" />
+      </Field>
+      <Field label="全年规划" htmlFor="report-plan" hint="可填写各阶段的时间、课时和目标。" error={state.fieldErrors?.plan}>
+        <textarea id="report-plan" name="annualPlan" defaultValue={plan} maxLength={6000} className="field min-h-24" />
+      </Field>
+      <SubmitButton>保存陪伴方案设置</SubmitButton>
     </form>
   );
 }

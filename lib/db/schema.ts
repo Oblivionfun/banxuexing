@@ -173,3 +173,44 @@ export type MaterialSet = typeof materialSets.$inferSelect;
 export type FileRow = typeof files.$inferSelect;
 export type Activity = typeof activity.$inferSelect;
 export type Availability = typeof availability.$inferSelect;
+
+export const demoRequests = sqliteTable("demo_requests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  requestKey: text("request_key").notNull().unique(),
+  organization: text("organization").notNull(),
+  contact: text("contact").notNull(),
+  topic: text("topic").notNull(),
+  handled: integer("handled", { mode: "boolean" }).notNull().default(false),
+  createdAt: createdAt(),
+});
+
+// 只保存教务确认过的内容。修订时另存一份，避免未审核的改动覆盖已发布版本。
+export const courseware = sqliteTable("courseware", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull().default(""),
+  pages: text("pages").notNull().default("[]"),
+  published: integer("published", { mode: "boolean" }).notNull().default(false),
+  lessonId: integer("lesson_id").notNull().default(0),
+  jobId: text("job_id").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+export const reviews = sqliteTable("reviews", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deckId: integer("deck_id").notNull().references(() => courseware.id),
+  page: integer("page").notNull().default(0),
+  date: text("date").notNull().default(""),
+  correct: integer("correct", { mode: "boolean" }).notNull().default(false),
+  note: text("note").notNull().default(""),
+  createdAt: createdAt(),
+}, (t) => [index("reviews_deck").on(t.deckId, t.page)]);
+
+export const inbox = sqliteTable("inbox", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull().default("wechat"),
+  body: text("body").notNull().default(""),
+  dedup: text("dedup").notNull().unique(),
+  handled: integer("handled", { mode: "boolean" }).notNull().default(false),
+  lessonId: integer("lesson_id").notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [index("inbox_pending").on(t.handled, t.id)]);

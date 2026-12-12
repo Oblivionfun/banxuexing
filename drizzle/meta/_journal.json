@@ -29,6 +29,27 @@
       "when": 1795263758517,
       "tag": "0003_mcp-actor",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797080789592,
+      "tag": "0004_demo_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797082963948,
+      "tag": "0005_courseware",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797084063685,
+      "tag": "0006_learning_followup",
+      "breakpoints": true
     }
   ]
 }

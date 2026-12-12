@@ -218,7 +218,8 @@ export function suggestLesson(
   const active = candidates.filter((lesson) => lesson.status !== "cancelled");
   if (date) {
     const sameDay = active.filter((lesson) => lesson.date === date);
-    return (sameDay.find((lesson) => lesson.startTime === startTime) ?? sameDay[0])?.id ?? null;
+    const exact = sameDay.filter(lesson => lesson.startTime === startTime);
+    return exact.length === 1 ? exact[0].id : sameDay.length === 1 && !startTime ? sameDay[0].id : null;
   }
   const byDate = [...active].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
   if (kind === "plan") {

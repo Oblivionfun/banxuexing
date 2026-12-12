@@ -1,0 +1,32 @@
+<view class="sheet">
+  <view class="top"><text>{{physics ? '匀加速实验' : '一元一次方程'}}</text>
+    <button size="mini" bindtap="mode">切换到{{physics ? '数学' : '物理'}}</button>
+  </view>
+  <block wx:if="{{physics}}">
+    <view class="title">加速度减半，位移也会减半吗？</view>
+    <text>初速度 {{v}} m/s</text><slider value="{{v}}" min="0" max="6" data-key="v" bindchange="slide"/>
+    <text>加速度 {{a}} m/s²</text><slider value="{{a}}" min="0" max="6" step="0.5" data-key="a" bindchange="slide"/>
+    <text>时间 {{t}} s</text><slider value="{{t}}" min="0" max="8" data-key="t" bindchange="slide"/>
+  </block>
+  <block wx:else>
+    <view class="title">{{question}}</view>
+    <button bindtap="next">换一道变式</button>
+  </block>
+  <input type="text" placeholder="{{physics ? '位移是多少米？' : '请输入 x 的值'}}" value="{{guess}}" bindinput="input"/>
+  <button type="primary" bindtap="check">核对答案</button>
+  <view aria-live="polite">{{result}}</view>
+  <button bindtap="showHint">查看解题步骤</button>
+  <view wx:if="{{hint}}" class="steps">
+    <block wx:if="{{physics}}">
+      <view>位移 = 初速度 × 时间 + ½ × 加速度 × 时间²</view>
+      <view>{{v}} × {{t}} + ½ × {{a}} × {{t}}² = {{distance}} m</view>
+      <view>加速度减半后的位移为 {{reduced}} m，初速度贡献的部分不变。</view>
+    </block>
+    <block wx:else>
+      <view>{{operation}}，得到 {{intermediate}}。</view>
+      <view>两边同时除以 x 的系数，得到 x = {{solution}}。</view>
+    </block>
+  </view>
+  <button open-type="share">分享题目</button>
+  <text>公开示例，试做不会写入学习档案。</text>
+</view>

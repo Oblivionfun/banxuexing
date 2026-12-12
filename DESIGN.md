@@ -24,6 +24,9 @@ colors:
   danger-tint: "#fdeceb"
   secondary: "#eef1f5"
 typography:
+  hero:
+    fontSize: "clamp(2.125rem, 4.35vw, 4rem)"
+    lineHeight: 1.25
   display:
     fontFamily: "\"MiSans VF\", \"PingFang SC\", \"HarmonyOS Sans SC\", system-ui, sans-serif"
     fontSize: "clamp(1.75rem, 4vw, 2.0625rem)"
@@ -141,6 +144,7 @@ MiSans VF 从顶栏到底栏统一正文与标题；数字与课表时间使用 
 
 ### Hierarchy
 
+- **Hero**（600，`text-hero`）：仅用于官网主视觉标题。官网使用纸白导航与墨蓝字标，纸飞机插画延续方格纸主题。
 - **Display**（600，`text-2xl`→`text-3xl` 响应式，行高 1.2–1.25）：学生档案首页标题、科目页 `h1`。
 - **Headline**（600，`text-lg` / 1.1875rem）：红笔区 `RedPenHeading`、管理 `FormSection` 标题。
 - **Title**（600，`text-base`–`text-xl`）：课表格内科目名、区块小标题。

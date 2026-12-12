@@ -1,9 +1,13 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
-import { STUDENT_ID, getDb } from "@/lib/db";
+import { STUDENT_ID, getDb, readDbSnapshot, type Db } from "@/lib/db";
 import {
   activity,
+  courseware,
+  inbox,
+  reviews,
   availability,
+  demoRequests,
   files,
   lessons,
   materialSets,
@@ -18,6 +22,8 @@ import {
   type Student,
   type Subject,
 } from "@/lib/db/schema";
+import { deckSchema } from "@/lib/courseware";
+import { latestReviews, teacherExcerpt, period } from "@/lib/study";
 import { addDays } from "@/lib/time";
 
 export type SubjectRef = Pick<Subject, "id" | "name" | "slug" | "hue" | "teacherName">;
@@ -44,14 +50,14 @@ const subjectRef = {
   teacherName: subjects.teacherName,
 };
 
-export function getStudent(): Student {
-  const row = getDb().select().from(students).where(eq(students.id, STUDENT_ID)).get();
+export function getStudent(db: Db = getDb()): Student {
+  const row = db.select().from(students).where(eq(students.id, STUDENT_ID)).get();
   if (!row) throw new Error("学生资料缺失");
   return row;
 }
 
-export function getSetting(key: string): string | undefined {
-  return getDb().select().from(settings).where(eq(settings.key, key)).get()?.value;
+export function getSetting(key: string, db: Db = getDb()): string | undefined {
+  return db.select().from(settings).where(eq(settings.key, key)).get()?.value;
 }
 
 export function setSetting(key: string, value: string): void {
@@ -66,8 +72,8 @@ export function deleteSetting(key: string): void {
   getDb().delete(settings).where(eq(settings.key, key)).run();
 }
 
-export function listSubjects(): Subject[] {
-  return getDb()
+export function listSubjects(db: Db = getDb()): Subject[] {
+  return db
     .select()
     .from(subjects)
     .where(eq(subjects.studentId, STUDENT_ID))
@@ -123,8 +129,8 @@ export function listSubjectsWithStats(today: string): SubjectWithStats[] {
   });
 }
 
-function lessonRows(where: ReturnType<typeof and>, order: "asc" | "desc" = "asc") {
-  const rows = getDb()
+function lessonRows(where: ReturnType<typeof and>, order: "asc" | "desc" = "asc", db: Db = getDb()) {
+  const rows = db
     .select({ lesson: lessons, subject: subjectRef })
     .from(lessons)
     .innerJoin(subjects, eq(lessons.subjectId, subjects.id))
@@ -161,6 +167,43 @@ export function listLessonsAround(subjectId: number, date: string, days = 14): L
 
 export function listAllLessons(limit = 300): LessonWithSubject[] {
   return lessonRows(and(isNull(lessons.deletedAt)), "desc").slice(0, limit);
+}
+
+/** 陪伴方案读取已保存的资料、课表和课堂附件目录。 */
+export function getCompanionReportSource(end?: string) {
+  return readDbSnapshot((db) => {
+    const range = end ? period(end) : null;
+    const { name, grade, intro } = getStudent(db);
+    const attachments = db
+      .select({ lessonId: files.lessonId, name: files.originalName })
+      .from(files)
+      .innerJoin(lessons, eq(files.lessonId, lessons.id))
+      .where(and(eq(lessons.studentId, STUDENT_ID), isNull(lessons.deletedAt), isNull(files.deletedAt)))
+      .orderBy(asc(files.sortOrder), asc(files.createdAt), asc(files.id))
+      .all();
+    const namesByLesson = new Map<number, string[]>();
+    for (const { lessonId, name: filename } of attachments) {
+      if (lessonId === null) continue;
+      const names = namesByLesson.get(lessonId) ?? [];
+      names.push(filename);
+      namesByLesson.set(lessonId, names);
+    }
+    return {
+      practice: listPractice(db, end).filter(row => row.page >= 0 && (!range ||
+        (row.date ? range.includes(row.date) : row.lessonDate && range.includes(row.lessonDate)))),
+      student: { name, grade, intro },
+      profile: getSetting("report_profile", db) ?? "",
+      plan: getSetting("report_plan", db) ?? "",
+      subjects: listSubjects(db).map(({ name, teacherName, planMd, teacherProfile }) => ({ name, teacherName, planMd, bio: teacherExcerpt(teacherProfile) })),
+      lessons: lessonRows(and(eq(lessons.studentId, STUDENT_ID), isNull(lessons.deletedAt),
+        range ? and(gte(lessons.date, range.start), lte(lessons.date, range.end), eq(lessons.status, "done")) : undefined), "asc", db).map(
+        ({ id, date, startTime, endTime, status, topic, summaryMd, homework, prep, planMd, planPrep, subject }) => ({
+          id, date, startTime, endTime, status, topic, summaryMd, homework, prep, planMd, planPrep,
+          subject: subject.name, teacher: subject.teacherName, attachments: namesByLesson.get(id) ?? [],
+        }),
+      ),
+    };
+  });
 }
 
 const notesWritten = or(
@@ -351,4 +394,63 @@ export function listAvailability(): Availability[] {
     .from(availability)
     .orderBy(asc(availability.weekday), asc(availability.startTime))
     .all();
+}
+
+// 工作台只展示待联系数量，联系方式仅在管理端预约列表读取。
+export function countPendingRequests() {
+  return getDb().select({ total: sql<number>`count(*)` }).from(demoRequests)
+    .where(eq(demoRequests.handled, false)).get()?.total ?? 0;
+}
+
+// 已联系的预约按需查询，避免首页载入全部历史数据。
+export function listDemoRequests(handled: boolean, page: number, limit: number) {
+  return getDb().select().from(demoRequests).where(eq(demoRequests.handled, handled))
+    .orderBy(desc(demoRequests.id)).limit(limit + 1).offset((page - 1) * limit).all();
+}
+
+/** 资料页仅列已发布课件，管理端可以查看未发布版本。 */
+export function listCourseware(admin = false) {
+  const { id, title, published, createdAt, lessonId } = courseware;
+  return getDb().select({ id, title, published, createdAt, lessonId }).from(courseware)
+    .where(admin ? undefined : eq(published, true)).orderBy(desc(id)).all();
+}
+
+/** 详情和下载共用发布校验。上游任务编号仅供教务查询。 */
+export function getCourseware(id: number, admin = false) {
+  if (!Number.isSafeInteger(id) || id < 1) return;
+  const row = getDb().select().from(courseware)
+    .where(and(eq(courseware.id, id), admin ? undefined : eq(courseware.published, true))).get();
+  if (!row) return;
+  const deck = deckSchema.parse({ title: row.title, pages: JSON.parse(row.pages) });
+  return { id, deck, lessonId: row.lessonId, published: row.published, jobId: admin ? row.jobId : "" };
+}
+
+/** 每个已发布题目的最后一次人工复测。无题目的课件保留一条讲解入口。 */
+export function listPractice(db: Db = getDb(), through?: string) {
+  const rows = db.select({ id: courseware.id, title: courseware.title, pages: courseware.pages,
+    lessonId: courseware.lessonId, subjectId: lessons.subjectId, lessonDate: lessons.date })
+    .from(courseware).leftJoin(lessons, eq(lessons.id, courseware.lessonId))
+    .where(and(eq(courseware.published, true), or(eq(courseware.lessonId, 0), and(isNotNull(lessons.id), isNull(lessons.deletedAt)))))
+    .orderBy(desc(courseware.id)).all();
+  const last = latestReviews(db.select().from(reviews).where(through ? lte(reviews.date, through) : undefined).all());
+  return rows.flatMap(({ id, pages, ...row }) => {
+    const questions = deckSchema.parse({ title: row.title, pages: JSON.parse(pages) }).pages
+      .flatMap(({ heading, answer }, page) => answer ? [{ page, heading }] : []);
+    if (!questions.length) questions.push({ page: -1, heading: "" });
+    return questions.map(q => {
+      const review = last.get(id + "-" + q.page);
+      return { ...row, ...q, deckId: id, date: review?.date, note: review?.note, correct: review?.correct };
+    });
+  });
+}
+
+/** 教务待确认箱，只展示最近 100 条，处理后继续显示后续消息。 */
+export function listInbox(handled = false) {
+  return getDb().select().from(inbox).where(eq(inbox.handled, handled)).orderBy(desc(inbox.id)).limit(100).all();
+}
+
+/** 原文只在教务审核时取出。 */
+export function getInboxItem(id: number) {
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  return getDb().select().from(inbox).where(eq(inbox.id, id)).get();
 }

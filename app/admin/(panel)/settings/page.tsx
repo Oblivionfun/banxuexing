@@ -8,8 +8,9 @@ import { shareUrl } from "@/lib/auth";
 import { dataDir } from "@/lib/db";
 import { getEnv, isAiConfigured } from "@/lib/env";
 import { getSetting, getStudent } from "@/lib/queries";
+import { companionReportUpdatedAt } from "@/lib/services/companion-report";
 import { formatDateTime } from "@/lib/time";
-import { StudentForm, WebhookForm } from "./settings-forms";
+import { CompanionReportForm, StudentForm, WebhookForm } from "./settings-forms";
 
 export const metadata: Metadata = { title: "设置" };
 
@@ -28,6 +29,7 @@ export default function SettingsPage() {
   const link = shareUrl();
   const env = getEnv();
   const backup = latestBackup();
+  const report = companionReportUpdatedAt();
 
   return (
     <>
@@ -35,6 +37,11 @@ export default function SettingsPage() {
       <div className="max-w-2xl space-y-10">
         <FormSection title="学生信息">
           <StudentForm initial={{ name: student.name, grade: student.grade, intro: student.intro }} />
+        </FormSection>
+
+        <FormSection title="高考全年陪伴方案" description="保存后随下一次报告更新。家长和老师可在资料页下载 PDF。">
+          <p className="text-ink-2">{report ? `最近生成于 ${formatDateTime(report)}` : "尚未生成 PDF。"}</p>
+          <CompanionReportForm profile={getSetting("report_profile") ?? ""} plan={getSetting("report_plan") ?? ""} />
         </FormSection>
 
         <FormSection

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 伴学星 Codex 一键配置：下载单文件 MCP、写本机配置、验证连接。
-# 用法：curl -fsSL http://113.249.117.200:8000/codex-setup.sh | bash -s -- <令牌> [允许目录]
+# 用法：curl -fsSL http://38.244.5.238:8000/codex-setup.sh | bash -s -- <令牌> [允许目录]
 set -euo pipefail
 
-BASE_URL="${BXX_BASE_URL:-http://113.249.117.200:8000}"
+BASE_URL="${BXX_BASE_URL:-http://38.244.5.238:8000}"
 TOKEN="${1:-}"
 ROOTS="${2:-$HOME/Desktop:$HOME/Downloads}"
 

@@ -8,7 +8,7 @@
 - 上传时 MCP 直接读本机文件，适合“把桌面这个文件夹传上去”。
 - 管理端令牌按人发放，操作记录会显示 `AI（名字）`。
 
-> 目前网站是 `http://113.249.117.200:8000`，令牌和页面一样走 HTTP。等域名和 HTTPS 就绪后，把 `BXX_BASE_URL` 换成 `https://域名` 即可；更高安全要求见文末。
+> 目前网站是 `http://38.244.5.238:8000`，令牌和页面一样走 HTTP。等域名和 HTTPS 就绪后，把 `BXX_BASE_URL` 换成 `https://域名` 即可；更高安全要求见文末。
 
 ## 一、给同事（Codex）
 
@@ -55,13 +55,13 @@ systemctl restart banxuexing
 把这一条发给同事，只替换令牌：
 
 ```bash
-curl -fsSL http://113.249.117.200:8000/codex-setup.sh | bash -s -- <令牌>
+curl -fsSL http://38.244.5.238:8000/codex-setup.sh | bash -s -- <令牌>
 ```
 
 Windows 同事用 PowerShell：
 
 ```powershell
-irm http://113.249.117.200:8000/codex-setup.ps1 | iex
+irm http://38.244.5.238:8000/codex-setup.ps1 | iex
 ```
 
 脚本会自动下载单文件 MCP、写 `~/.config/banxuexing-mcp/env`（Windows 写进 Codex 的 `env` 表）、把 `banxuexing` 加到 `~/.codex/config.toml`、追加一条“拖文件就上传”的全局说明，并验证连接。
@@ -110,7 +110,7 @@ AI 会先调 `get_context` 和列表工具；上传前用 `scan_folder`；排课
 如果只想让本机访问，可在服务器 nginx 给 `/api/mcp` 加 `allow 127.0.0.1; deny all;`，然后本机开隧道：
 
 ```bash
-ssh -N -L 3310:127.0.0.1:3310 root@113.249.117.200
+ssh -N -L 3310:127.0.0.1:3310 root@38.244.5.238
 ```
 
 并把 `BXX_BASE_URL` 改成 `http://127.0.0.1:3310`。这条不是第一版默认路径，因为同事每次都要先开隧道。

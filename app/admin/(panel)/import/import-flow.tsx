@@ -24,7 +24,7 @@ type Draft = {
   kind: GroupMessageKind | null;
   subjectId: number | null;
   date: string;
-  lessonChoice: number | "new";
+  lessonChoice: number | "new" | null;
   startTime: string;
   endTime: string;
   topic: string;
@@ -43,16 +43,22 @@ function endFor(startTime: string, minutes: number): string {
   return end < 24 * 60 ? fromMinutes(end) : "";
 }
 
+function choice(id: number | null, candidates: LessonCandidate[], date: string) {
+  return id ?? (candidates.some(l => l.date === date && l.status !== "cancelled") ? null : "new" as const);
+}
+
 export function ImportFlow({
+  initial = "", itemId,
   subjects,
   today,
   aiEnabled,
 }: {
+  initial?: string; itemId?: number;
   subjects: SubjectOption[];
   today: string;
   aiEnabled: boolean;
 }) {
-  const [raw, setRaw] = useState("");
+  const [raw, setRaw] = useState(initial);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [candidates, setCandidates] = useState<LessonCandidate[]>([]);
   const [engineNote, setEngineNote] = useState("");
@@ -68,7 +74,7 @@ export function ImportFlow({
 
   const analyze = () =>
     startAnalyzing(async () => {
-      const result = await analyzeGroupMessageAction(raw);
+      const result = await analyzeGroupMessageAction(raw, itemId);
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -87,7 +93,7 @@ export function ImportFlow({
         kind: parsed.kind,
         subjectId: parsed.subjectId,
         date: parsed.date ?? today,
-        lessonChoice: result.suggestedLessonId ?? "new",
+        lessonChoice: choice(result.suggestedLessonId, result.candidates, parsed.date ?? today),
         startTime,
         endTime: endFor(startTime, matched?.lessonMinutes ?? 90),
         topic: parsed.topic,
@@ -115,7 +121,7 @@ export function ImportFlow({
         startTime: isTimeString(next.startTime) ? next.startTime : null,
         today,
       });
-      setDraft((current) => (current ? { ...current, lessonChoice: suggested ?? "new" } : current));
+      setDraft((current) => (current ? { ...current, lessonChoice: choice(suggested, list, next.date) } : current));
     });
 
   const changeSubject = (id: number) => {
@@ -140,8 +146,9 @@ export function ImportFlow({
 
   const save = () =>
     startSaving(async () => {
-      if (!draft?.kind || !draft.subjectId) return;
+      if (!draft?.kind || !draft.subjectId || draft.lessonChoice === null) return;
       const result = await applyGroupMessageAction({
+        itemId,
         kind: draft.kind,
         subjectId: draft.subjectId,
         lessonId: draft.lessonChoice === "new" ? null : draft.lessonChoice,
@@ -243,6 +250,7 @@ export function ImportFlow({
           {draft.subjectId ? (
             <fieldset className="space-y-2" aria-busy={loadingLessons}>
               <legend className="mb-1.5 text-sm font-medium tracking-[0.01em] text-ink-2">写到哪节课</legend>
+              {draft.lessonChoice === null && <p className="text-warning">时间不明确，请选择对应课程或明确新建。</p>}
               {candidates.length === 0 ? (
                 <p className="text-sm text-ink-3">这几天{subject?.name}没有排课，保存时会新建一节。</p>
               ) : null}
@@ -414,7 +422,7 @@ export function ImportFlow({
             <Button
               type="button"
               onClick={save}
-              disabled={saving || !draft.kind || !draft.subjectId}
+              disabled={saving || loadingLessons || !draft.kind || !draft.subjectId || draft.lessonChoice === null}
               className="min-w-32"
             >
               {saving ? "正在保存…" : "保存到这节课"}

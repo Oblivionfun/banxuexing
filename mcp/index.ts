@@ -56,6 +56,19 @@ function query(params: Record<string, string | number | undefined>): string {
 const server = new McpServer({ name: "banxuexing", version: "0.1.0" });
 
 server.registerTool(
+  "queue_feedback",
+  {
+    title: "暂存群消息或会议转写",
+    description: "只向教务待确认箱投递经授权的文字原文。不会写课或推送。重复投递须使用同一个 messageId。",
+    inputSchema: { kind: z.enum(["wechat", "meeting"]), body: z.string().trim().min(1).max(8000),
+      messageId: z.string().trim().min(1).max(180).optional() },
+  },
+  input => safe(() => api("/api/mcp/inbox", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
+  })),
+);
+
+server.registerTool(
   "get_context",
   {
     title: "读取管理端上下文",

@@ -1,3 +1,5 @@
+import { ReviewList } from "@/components/site/review-list";
+import { OverviewBanner } from "@/components/site/overview-banner";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { SubjectTag } from "@/components/subject-mark";
@@ -46,13 +48,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
 
   return (
     <>
-      <header className="mb-6 sm:mb-8">
-        <h1 className="text-2xl font-semibold text-ink sm:text-3xl">{student.name}的学习档案</h1>
-        <p className="mt-1.5 text-ink-2">
-          {[student.grade, student.intro].filter(Boolean).join("，") ||
-            `本周 ${weekCount} 节课，已上 ${doneCount} 节`}
-        </p>
-      </header>
+      <OverviewBanner title={student.name + "的学习档案"}>
+        <p className="tabular">{student.grade && student.grade + " · "}本周 {weekCount} 节课，已上 {doneCount} 节</p>
+        {student.intro && <p className="mt-1 wrap-anywhere">{student.intro}</p>}
+      </OverviewBanner>
+      <Link className="mb-4 inline-flex min-h-11 items-center font-medium text-brand" href="/materials/review">21 天学习回顾与全年方案 <ChevronRight className="size-4" /></Link>
+      <ReviewList home />
 
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_1fr] xl:gap-y-12">
         <section aria-labelledby="week-heading" className="xl:col-start-1 xl:row-start-1">

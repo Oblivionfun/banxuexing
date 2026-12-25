@@ -29,7 +29,7 @@ export function Classroom({ id, mode, hasJob }: { id: number; mode?: "local" | "
   }, [id, enabled, submitted, job, error]);
 
   function submit() {
-    if (!window.confirm("确认已脱敏？将把本版课件的标题、正文和解析发送至 " + destination + "，可能消耗生成额度。")) return;
+    if (!window.confirm(`是否已完成脱敏？将把版本 #${id} 的标题、正文、解析及已填写的学生原答和错因发送至 ${destination}，可能消耗生成额度。`)) return;
     start(async () => {
       try {
         const result = await classroomAction({ id, submit: true });
@@ -41,7 +41,7 @@ export function Classroom({ id, mode, hasJob }: { id: number; mode?: "local" | "
 
   return <section className="space-y-3 rounded-lg border border-rule bg-surface p-5">
     <h2 className="text-lg font-semibold">OpenMAIC 互动课堂</h2>
-    {!enabled ? <p className="text-ink-2">尚未配置互动课堂服务。本站可直接使用 OpenMAIC 导出器生成 PPTX。</p> : <>
+    {!enabled ? <p className="text-ink-2">尚未配置互动课堂服务。下载 PPTX 使用本站的 OpenMAIC 导出器，无需提交到互动课堂。</p> : <>
       <p className="text-ink-2">由 {destination} 生成，需在原平台核对。结果仅教务可见，不随课件发布。</p>
       {!submitted && <Button disabled={pending} onClick={submit}>{pending ? "提交中…" : "生成互动课堂"}</Button>}
       {submitted && !error && <p role="status">{job ? messages[job.status] : "查询中…"}</p>}

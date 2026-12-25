@@ -10,7 +10,7 @@ export type SubjectRequest = {
   teacherWindows: WeeklyWindow[];
 };
 
-export type BusySlot = { date: string; startTime: string; endTime: string };
+export type BusySlot = { subjectId?: number; date: string; startTime: string; endTime: string };
 
 export type ProposedSlot = { subjectId: number; date: string; startTime: string; endTime: string };
 
@@ -113,20 +113,28 @@ export function proposeSchedule(raw: ScheduleInput): ScheduleResult {
         (candidates.get(b.subjectId)?.length ?? 0) / b.sessions,
     );
 
+  const busyByDay = new Map<string, BusySlot[]>();
+  for (const slot of input.busy) {
+    const day = busyByDay.get(slot.date) ?? [];
+    day.push(slot);
+    busyByDay.set(slot.date, day);
+  }
   const chosen: (ProposedSlot & Interval)[] = [];
   let best: (ProposedSlot & Interval)[] = [];
   let steps = 0;
 
   const fits = (subjectId: number, candidate: Candidate) => {
     const sameDay = chosen.filter((slot) => slot.date === candidate.date);
-    if (sameDay.length >= input.maxPerDay) return false;
+    const busy = busyByDay.get(candidate.date) ?? [];
+    if (sameDay.length + busy.length >= input.maxPerDay) return false;
+    if (busy.some((slot) => slot.subjectId === subjectId)) return false;
     if (sameDay.some((slot) => slot.subjectId === subjectId)) return false;
     return !sameDay.some((slot) => overlaps(slot, candidate, input.breakMinutes));
   };
 
   const score = (candidate: Candidate) => {
     const sameDay = chosen.filter((slot) => slot.date === candidate.date).length;
-    return sameDay * 1000 + candidate.start;
+    return (sameDay + (busyByDay.get(candidate.date)?.length ?? 0)) * 1000 + candidate.start;
   };
 
   const optionsFor = (subjectId: number) =>

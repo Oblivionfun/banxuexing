@@ -1,3 +1,4 @@
+import { ReturnLink } from "@/components/site/reading-flow";
 import { ReviewList } from "@/components/site/review-list";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,9 +11,9 @@ import { Markdown } from "@/components/site/markdown";
 import { AssignmentList, RedPenHeading } from "@/components/site/red-pen";
 import { WeChatDownloadHint } from "@/components/site/wechat-hint";
 import { lessonSourceLabel, lessonStatusLabel } from "@/lib/labels";
-import { hasNotes, hasPlan } from "@/lib/lesson";
+import { hasNotes, hasPlan, lessonPhase } from "@/lib/lesson";
 import { getLesson, listLessonsForSubject } from "@/lib/queries";
-import { formatDateTime, formatMonthDay, formatRelativeDate, formatTimeRange, todayKey } from "@/lib/time";
+import { formatDateTime, formatMonthDay, formatRelativeDate, formatTimeRange, nowTimeKey, todayKey } from "@/lib/time";
 
 export async function generateMetadata({ params }: PageProps<"/lessons/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -39,33 +40,28 @@ export default async function LessonPage({ params }: PageProps<"/lessons/[id]">)
     .map(({ id: fileId, originalName, width, height }) => ({ id: fileId, name: originalName, width, height }));
   const others = files.filter((file) => file.kind !== "image");
   const notes = hasNotes(lesson);
-  const upcoming = lesson.status === "planned";
+  const phase = lessonPhase(lesson, today, nowTimeKey());
+  const upcoming = phase === "upcoming" || phase === "ongoing";
   const beforeClass = upcoming ? lesson.planPrep : "";
   const assigned = Boolean(lesson.homework || lesson.prep || beforeClass);
   const planSection = lesson.planMd ? (
     <section className="mt-10">
       <h2 className="text-lg font-semibold text-ink">课前计划</h2>
       <p className="mt-0.5 text-sm text-ink-3">老师上课前发的安排</p>
-      <Markdown className="mt-3 max-w-[68ch]">{lesson.planMd}</Markdown>
+      <Markdown className="mt-3 max-w-[34em]">{lesson.planMd}</Markdown>
     </section>
   ) : null;
 
   return (
-    <article className="mx-auto max-w-3xl">
-      <Link
-        href={`/subjects/${lesson.subject.slug}`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink"
-      >
-        <ChevronLeft className="size-4" />
-        {lesson.subject.name}的全部纪要
-      </Link>
+    <article className="reading-detail mx-auto max-w-3xl rounded-lg border border-rule bg-surface px-4 pt-2 pb-8 sm:px-9 sm:pt-5">
+      <ReturnLink href={`/subjects/${lesson.subject.slug}`} label={lesson.subject.name + "课程纪要"} />
 
       <header>
         <div className="flex flex-wrap items-center gap-2">
           <SubjectTag name={lesson.subject.name} hue={lesson.subject.hue} />
-          <span className="text-sm text-ink-3">{lessonStatusLabel(lesson.status)}</span>
+          <span className="text-sm text-ink-3">{phase === "verify" ? "上课情况待确认" : phase === "ongoing" ? "上课时间" : lessonStatusLabel(lesson.status)}</span>
         </div>
-        <h1 className="mt-3 text-2xl font-semibold text-ink sm:text-3xl">
+        <h1 className="mt-3 wrap-anywhere text-2xl font-semibold text-ink sm:text-3xl">
           {lesson.topic || `${lesson.subject.name}课`}
         </h1>
         <p className="tabular mt-2 flex flex-wrap gap-x-4 gap-y-1 text-ink-2">
@@ -74,11 +70,12 @@ export default async function LessonPage({ params }: PageProps<"/lessons/[id]">)
           {lesson.subject.teacherName ? <span>{lesson.subject.teacherName}</span> : null}
         </p>
       </header>
-      <ReviewList lessonId={lesson.id} />
 
       {lesson.status === "cancelled" ? (
         <p className="mt-8 rounded-md bg-secondary px-4 py-3 text-ink-2">这节课已取消。</p>
-      ) : !notes && upcoming && !hasPlan(lesson) ? (
+      ) : phase === "verify" ? (
+        <p className="mt-6 text-ink-2">这节课的上课情况还在确认中。</p>
+      ) : !notes && phase === "upcoming" && !hasPlan(lesson) ? (
         <p className="mt-8 rounded-md border border-dashed border-rule-strong px-4 py-5 text-ink-2">
           这节课还没上。上完课后，老师的总结和布置会出现在这里。
         </p>
@@ -108,7 +105,7 @@ export default async function LessonPage({ params }: PageProps<"/lessons/[id]">)
       {lesson.summaryMd ? (
         <section className="mt-10">
           <h2 className="text-lg font-semibold text-ink">本节内容</h2>
-          <Markdown className="mt-3 max-w-[68ch]">{lesson.summaryMd}</Markdown>
+          <Markdown className="mt-3 max-w-[34em]">{lesson.summaryMd}</Markdown>
         </section>
       ) : null}
 
@@ -128,14 +125,15 @@ export default async function LessonPage({ params }: PageProps<"/lessons/[id]">)
         </a>
       ) : null}
 
+      <ReviewList lessonId={lesson.id} />
       {upcoming ? null : planSection}
 
       {files.length > 0 ? (
         <section className="mt-10 space-y-4">
           <h2 className="text-lg font-semibold text-ink">课堂附件</h2>
           {others.length > 0 ? <WeChatDownloadHint /> : null}
-          {images.length > 0 ? <Gallery images={images} /> : null}
           <FileRows files={others} />
+          {images.length > 0 ? <Gallery images={images} /> : null}
         </section>
       ) : null}
 
@@ -148,7 +146,7 @@ export default async function LessonPage({ params }: PageProps<"/lessons/[id]">)
       {newer || older ? (
         <nav aria-label="同科目的其他纪要" className="mt-8 grid grid-cols-2 gap-3 border-t border-rule pt-5">
           {older ? (
-            <Link href={`/lessons/${older.id}`} className="group">
+            <Link replace href={`/lessons/${older.id}`} className="group">
               <span className="flex items-center gap-1 text-sm text-ink-3">
                 <ChevronLeft className="size-4" />
                 上一节
@@ -161,7 +159,7 @@ export default async function LessonPage({ params }: PageProps<"/lessons/[id]">)
             <span />
           )}
           {newer ? (
-            <Link href={`/lessons/${newer.id}`} className="group text-right">
+            <Link replace href={`/lessons/${newer.id}`} className="group text-right">
               <span className="flex items-center justify-end gap-1 text-sm text-ink-3">
                 下一节
                 <ChevronRight className="size-4" />

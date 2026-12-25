@@ -2,7 +2,8 @@
 
 import { applyFeedback } from "@/lib/services/feedback";
 import { revalidatePath } from "next/cache";
-import { applySchema, type ApplyInput, type ApplyResult } from "@/lib/feedback";
+import { z } from "zod";
+import { applySchema, type ApplyResult } from "@/lib/feedback";
 import { structureGroupMessageWithAi } from "@/lib/ai";
 import { requireAdmin } from "@/lib/auth";
 import { isAiConfigured } from "@/lib/env";
@@ -14,8 +15,18 @@ import {
   type ParsedGroupMessage,
 } from "@/lib/group-message";
 import { hasNotes, hasPlan } from "@/lib/lesson";
+import { inboxResultLabel, inboxStatus } from "@/lib/inbox-status";
 import { getInboxItem, listLessonsAround, listSubjects } from "@/lib/queries";
 import { isDateString, todayKey } from "@/lib/time";
+
+export type ImportCandidate = LessonCandidate & { version: number };
+
+const reviewSchema = applySchema.safeExtend({
+  version: z.number().int().optional(),
+  overwrite: z.boolean().default(false),
+  updateTeacher: z.boolean().default(false),
+  previousTeacher: z.string().optional(),
+});
 
 export type AnalyzeResult =
   | {
@@ -23,14 +34,15 @@ export type AnalyzeResult =
       parsed: ParsedGroupMessage;
       engine: "ai" | "rules";
       note?: string;
-      candidates: LessonCandidate[];
+      candidates: ImportCandidate[];
       suggestedLessonId: number | null;
     }
   | { ok: false; error: string };
 
-function lessonCandidates(subjectId: number, date: string): LessonCandidate[] {
+function lessonCandidates(subjectId: number, date: string): ImportCandidate[] {
   return listLessonsAround(subjectId, date).map((lesson) => ({
     id: lesson.id,
+    version: lesson.updatedAt.getTime(),
     date: lesson.date,
     startTime: lesson.startTime,
     endTime: lesson.endTime,
@@ -43,11 +55,15 @@ function lessonCandidates(subjectId: number, date: string): LessonCandidate[] {
 
 export async function analyzeGroupMessageAction(raw: string, itemId?: number): Promise<AnalyzeResult> {
   await requireAdmin();
-  const text = raw.trim();
+  const text = typeof raw === "string" ? raw.trim() : "";
   if (!text) return { ok: false, error: "请先粘贴老师在群里发的消息" };
   if (text.length > 8000) return { ok: false, error: "内容太长了，请一次粘贴一条消息" };
 
-  const item = itemId ? getInboxItem(itemId) : undefined;
+  const item = itemId !== undefined ? getInboxItem(itemId) : undefined;
+  const status = inboxStatus(item);
+  if (itemId !== undefined && status !== "pending") {
+    return { ok: false, error: `${inboxResultLabel[status]}，请返回待确认箱。` };
+  }
   const today = todayKey(item?.createdAt);
   const subjectNames = listSubjects().map(({ id, name }) => ({ id, name }));
   const rules = parseGroupMessage(text, { subjects: subjectNames, today });
@@ -80,15 +96,15 @@ export async function analyzeGroupMessageAction(raw: string, itemId?: number): P
   return { ok: true, parsed, engine, note, candidates, suggestedLessonId };
 }
 
-export async function lessonCandidatesAction(subjectId: number, date: string): Promise<LessonCandidate[]> {
+export async function lessonCandidatesAction(subjectId: number, date: string): Promise<ImportCandidate[]> {
   await requireAdmin();
   if (!Number.isInteger(subjectId) || !isDateString(date)) return [];
   return lessonCandidates(subjectId, date);
 }
 
-export async function applyGroupMessageAction(input: ApplyInput): Promise<ApplyResult> {
+export async function applyGroupMessageAction(input: z.input<typeof reviewSchema>): Promise<ApplyResult> {
   await requireAdmin();
-  const parsed = applySchema.safeParse(input);
+  const parsed = reviewSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: "有几项需要修改，请看标红的地方。", fieldErrors: fieldErrorsOf(parsed.error) };
   }

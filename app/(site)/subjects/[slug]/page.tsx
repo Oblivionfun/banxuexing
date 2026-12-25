@@ -1,8 +1,9 @@
+import { ReturnLink } from "@/components/site/reading-flow";
+import { lessonPhase } from "@/lib/lesson";
 import { ReviewList } from "@/components/site/review-list";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 import { cn } from "cn";
 import { SubjectCover } from "@/components/subject-cover";
 import { LessonBlock } from "@/components/site/lesson-block";
@@ -15,7 +16,7 @@ import { materialCategoryLabel } from "@/lib/labels";
 import { getSubjectBySlug, listLessonsForSubject, listMaterialSets } from "@/lib/queries";
 import { subjectStyle } from "@/lib/subjects";
 import { parseTeacherProfile, visibleProfile } from "@/lib/teacher-profile";
-import { formatDateTime, formatRelativeDate, todayKey } from "@/lib/time";
+import { formatDateTime, formatRelativeDate, nowTimeKey, todayKey } from "@/lib/time";
 
 const TABS = [
   { key: "notes", label: "课程纪要" },
@@ -38,10 +39,11 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
   const tab: TabKey = TABS.some((item) => item.key === rawTab) ? (rawTab as TabKey) : "notes";
 
   const today = todayKey();
+  const now = nowTimeKey();
   const lessons = listLessonsForSubject(subject.id);
   const sets = listMaterialSets(subject.id);
   const upcoming = lessons
-    .filter((lesson) => lesson.status === "planned" && lesson.date >= today)
+    .filter((lesson) => lesson.status === "planned" && lessonPhase(lesson, today, now) !== "verify")
     .reverse()
     .slice(0, 3);
   const past = lessons.filter((lesson) => lesson.status === "done");
@@ -50,10 +52,7 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
 
   return (
     <>
-      <Link href="/" className="mb-4 inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink">
-        <ChevronLeft className="size-4" />
-        本周
-      </Link>
+      <ReturnLink href="/subjects" label="科目" />
       <header
         style={subjectStyle(subject.hue)}
         className="subj-tint -mx-4 flex items-center gap-4 px-4 py-4 sm:mx-0 sm:gap-5 sm:rounded-lg sm:px-5"
@@ -73,17 +72,17 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
           </p>
         </div>
       </header>
-      <ReviewList subjectId={subject.id} />
 
-      <nav aria-label="科目内容" className="mt-4 flex gap-1 border-b border-rule">
+      <nav aria-label="科目内容" className="mt-4 flex gap-1 overflow-x-auto border-b border-rule">
         {TABS.map((item) => (
           <Link
             key={item.key}
             href={item.key === "notes" ? `/subjects/${slug}` : `/subjects/${slug}?tab=${item.key}`}
             aria-current={tab === item.key ? "page" : undefined}
+            replace
             scroll={false}
             className={cn(
-              "relative px-3 py-3 text-[0.9375rem] transition-colors duration-150",
+              "relative inline-flex min-h-11 shrink-0 items-center px-2 py-3 sm:px-4 transition-colors duration-150",
               tab === item.key ? "font-medium text-brand" : "text-ink-2 hover:text-ink",
             )}
           >
@@ -93,7 +92,7 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
         ))}
       </nav>
 
-      <div className="pt-6">
+      <div className="reading-enter pt-6" key={tab}>
         {tab === "notes" ? (
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <section>
@@ -102,6 +101,7 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
               ) : (
                 <NotesTimeline lessons={past} showSubject={false} excerptLength={140} />
               )}
+              <ReviewList subjectId={subject.id} />
             </section>
             {upcoming.length > 0 ? (
               <aside className="order-first lg:order-none">

@@ -26,7 +26,7 @@ export function SubmitButton({
 }: ButtonProps & { pendingText?: string }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending || props.disabled} {...props}>
+    <Button type="submit" {...props} disabled={pending || props.disabled}>
       {pending ? pendingText : children}
     </Button>
   );
@@ -42,7 +42,7 @@ function isRedirectError(error: unknown): boolean {
   );
 }
 
-/** 执行一个服务端操作；destructive 时先弹出确认。 */
+/** 需要二次确认的操作显式传 confirm；仅破坏性操作使用警示色。 */
 export function ActionButton({
   action,
   children,
@@ -55,7 +55,7 @@ export function ActionButton({
 }: {
   action: () => Promise<{ error?: string; message?: string } | void>;
   children: ReactNode;
-  confirm?: { title: string; description: string; confirmText: string };
+  confirm?: { title: string; description: string; confirmText: string; destructive?: boolean };
   successMessage?: string;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
@@ -117,7 +117,7 @@ export function ActionButton({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction onClick={run} className="bg-danger text-white hover:bg-danger/90">
+          <AlertDialogAction onClick={run} variant={confirm.destructive || variant === "destructive" ? "destructive" : "default"}>
             {confirm.confirmText}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -128,25 +128,60 @@ export function ActionButton({
 
 export function CopyButton({ value, label = "复制链接" }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
     } catch {
       const input = document.createElement("textarea");
-      input.value = value;
-      document.body.appendChild(input);
-      input.select();
-      document.execCommand("copy");
-      input.remove();
+      const previous = document.activeElement;
+      let ok = false;
+      try {
+        input.value = value;
+        input.readOnly = true;
+        input.className = "fixed top-0 left-0 opacity-0";
+        document.body.appendChild(input);
+        input.select();
+        ok = document.execCommand("copy");
+      } catch {
+        // 浏览器也可能禁用旧版剪贴板接口。
+      } finally {
+        input.remove();
+        if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+      }
+      if (!ok) {
+        setCopied(false);
+        setManual(true);
+        return;
+      }
     }
     setCopied(true);
     toast.success("已复制，可以粘贴到微信群");
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <Button type="button" variant="outline" size="sm" onClick={copy}>
-      {copied ? <Check className="text-success" /> : <Copy />}
-      {copied ? "已复制" : label}
-    </Button>
+    <AlertDialog open={manual} onOpenChange={setManual}>
+      <Button type="button" variant="outline" size="sm" onClick={copy}>
+        {copied ? <Check className="text-success" /> : <Copy />}
+        {copied ? "已复制" : label}
+      </Button>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>请手动复制链接</AlertDialogTitle>
+          <AlertDialogDescription>浏览器无法自动复制。点选下方链接后长按复制，或按 Ctrl / ⌘ + C。</AlertDialogDescription>
+        </AlertDialogHeader>
+        <textarea
+          className="field min-h-24"
+          aria-label="待复制的链接"
+          value={value}
+          readOnly
+          onFocus={(event) => event.currentTarget.select()}
+          onClick={(event) => event.currentTarget.select()}
+        />
+        <AlertDialogFooter>
+          <AlertDialogCancel>关闭</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -109,6 +110,7 @@ test("粘贴老师总结自动拆分，保存后家长端出现老师布置", as
   await expect(page.getByLabel("课后作业")).toHaveValue("背诵 Unit 3 单词\n完成阅读 B 篇");
   await expect(page.getByLabel("下节课准备")).toHaveValue("带英汉词典");
   await page.getByLabel("主题（可选）").fill("一般过去时");
+  await page.getByRole("button", { name: "确认已上课" }).click();
 
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/lessons\/\d+\?saved=1/);
@@ -138,7 +140,14 @@ test("导入老师的课前计划：识别科目和日期，新建课程并在�
   await expect(page.getByLabel("开始")).toHaveValue("19:00");
   await expect(page.getByLabel("结束")).toHaveValue("20:30");
   await expect(page.getByLabel("课前准备")).toHaveValue("带上数学教材");
-  await expect(page.getByLabel(/同时把数学老师改成“林老师”/)).toBeChecked();
+  const teacher = page.getByLabel(/同时把数学老师改成“林老师”/);
+  await expect(teacher).not.toBeChecked();
+  await teacher.check();
+  await page.getByRole("radio", { name: "物理" }).click();
+  await expect(page.getByLabel(/同时把物理老师改成“林老师”/)).not.toBeChecked();
+  await page.getByRole("radio", { name: "数学" }).click();
+  await expect(teacher).not.toBeChecked();
+  await teacher.check();
 
   await page.getByRole("button", { name: "保存到这节课" }).click();
   await expect(page.getByRole("main").getByText(/已写入数学 .+的课前计划/)).toBeVisible();
@@ -170,7 +179,7 @@ test.describe("手机底部导航", () => {
   test("家长端底部四个入口可以切换", async ({ page }) => {
     await page.goto(SHARE_PATH);
     const nav = page.getByRole("navigation", { name: "主导航" });
-    await expect(nav.getByRole("link", { name: "本周" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "今天" })).toHaveAttribute("aria-current", "page");
 
     await nav.getByRole("link", { name: "科目" }).click();
     await expect(page.getByRole("heading", { name: "科目", level: 1 })).toBeVisible();
@@ -309,7 +318,8 @@ test("工作人员可以保存陪伴方案设置，共享链接可下载最新 P
   await page.context().clearCookies();
   await page.goto(SHARE_PATH);
   await page.goto("/materials");
-  const download = page.getByRole("link", { name: "下载陪伴方案 PDF" });
+  await page.getByRole("link", { name: "学习回顾与方案" }).click();
+  const download = page.getByRole("link", { name: "下载存档版 PDF" });
   await expect(download).toHaveAttribute("href", endpoint);
   const result = await page.request.get(endpoint);
   expect(result.status()).toBe(200);
@@ -331,7 +341,7 @@ test.describe("手机微信", () => {
 
   test("页面不横向溢出，资料页提示在浏览器打开", async ({ page }) => {
     await page.goto(SHARE_PATH);
-    await expect(page.getByRole("list", { name: "选择日期" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "本周课程" })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
 
@@ -404,7 +414,7 @@ test("备课从人工核对到发布、手机自测、撤回和旧链接失效",
   await page.getByRole("checkbox", { name: /已核对题目/ }).check();
   await save.click();
   await expect(page.getByText("已保存，仅教务可见")).toBeVisible();
-  const api = await page.getByText("下载 PPTX").getAttribute("href");
+  const api = await page.getByRole("link", { name: "下载 PPTX" }).getAttribute("href");
   const file = await page.request.get(api!);
   expect(file.status()).toBe(200);
   expect((await file.body()).subarray(0, 2).toString()).toBe("PK");
@@ -417,14 +427,15 @@ test("备课从人工核对到发布、手机自测、撤回和旧链接失效",
     await page.getByRole("button", { name: "确认发布" }).click();
     await expect(page.getByText("查看发布效果", { exact: false })).toBeVisible();
     await viewer.goto("/materials");
+    await viewer.getByRole("button", { name: "讲解与自测" }).click();
     await viewer.getByRole("link", { name: /示例 · 等式练习/ }).click();
     await expect(viewer.getByText("换成负系数")).toHaveCount(0);
     await expect(viewer.getByText("学生原答")).toBeHidden();
     await expect(viewer.getByText(/得到 x = 7/)).toBeHidden();
-    await viewer.getByText("查看解析").first().click();
+    await viewer.getByText("查看解析", { exact: true }).first().click();
     await expect(viewer.getByText("学生原答")).toBeVisible();
     await expect(viewer.getByText(/右边没有加 6/)).toBeVisible();
-    await viewer.getByText("查看解析").last().click();
+    await viewer.getByText("查看解析", { exact: true }).last().click();
     await expect(viewer.getByText(/得到 x = 7/)).toBeVisible();
     expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect((await viewer.request.get(api!)).status()).toBe(200);
@@ -451,6 +462,7 @@ test("手机备课可以导入外部 AI 草稿并按行排版，替换前先确�
   await expect(page.getByLabel("课件标题")).toHaveValue("示例 · 运动");
   await expect(page.getByText("PPTX · 1 / 3")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "准备材料", exact: true }).click();
   await page.getByLabel("讲义、错题或课堂纪要").fill("第一行\n第二行");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "按行排版" }).click();
@@ -489,20 +501,59 @@ test("授权投递去重，未确认前不写课，会议转写可以带入备�
   await page.goto("/admin/inbox");
   await page.getByText("识别并匹配课程").click();
   await expect(page.getByLabel("老师原文")).toHaveValue(data.body);
+  const next = { kind: "wechat", body: "待核对的示例群消息", messageId: "next-001" };
+  expect((await request.post("/api/mcp/inbox", { headers, data: next })).ok()).toBe(true);
   await page.getByRole("button", { name: "识别", exact: true }).click();
   await page.getByRole("radio", { name: /新建一节课/ }).check();
   await page.getByLabel("开始").fill("21:00");
   await page.getByLabel("结束").fill("22:00");
   await page.getByRole("button", { name: "保存到这节课" }).click();
-  await expect(page.getByText("该条材料已经处理或不存在，请返回待确认箱。")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "已写入并关联课程" })).toBeVisible();
+  const target = page.getByRole("link", { name: "查看关联课程" });
+  await expect(target).toHaveAttribute("href", /^\/admin\/lessons\/\d+$/);
+  await page.getByRole("link", { name: "处理下一条" }).click();
+  await expect(page.getByLabel("老师原文")).toHaveValue(next.body);
+  const ignoredUrl = page.url();
+  await page.goto("/admin/inbox");
+  await page.getByRole("button", { name: "忽略", exact: true }).click();
+  await page.getByRole("button", { name: "确认忽略" }).click();
+  await expect(page.getByText("当前没有待确认材料")).toBeVisible();
+  await page.goto(ignoredUrl);
+  await expect(page.getByRole("heading", { name: "已忽略这条材料" })).toBeVisible();
+  await expect(target).toHaveCount(0);
+  await page.goto("/admin/import?item=0");
+  await expect(page.getByRole("heading", { name: "找不到这条材料" })).toBeVisible();
   await page.goto("/admin/inbox?view=done");
   await expect(page.getByText("查看关联课程")).toBeVisible();
 });
 
+test("企微示例隔天识别按发送日期填表，撤回后不再待确认", async ({ page }) => {
+  const deliver = (action: "send" | "recall") => execFileSync(process.execPath, [
+    "--conditions=react-server", "--import", "tsx", "e2e/wecom-fixture.ts", action,
+  ], { env: { NODE_ENV: "test", PATH: process.env.PATH } });
+  deliver("send");
+  await loginAdmin(page);
+  await page.goto("/admin/inbox");
+  await page.getByText("识别并匹配课程").click();
+  await expect(page.getByLabel("老师原文")).toHaveValue("示例：数学课后总结，复习二次函数。");
+  await page.getByRole("button", { name: "识别", exact: true }).click();
+  await expect(page.getByLabel("日期")).toHaveValue("2025-01-02");
+  deliver("recall");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "原消息已撤回" })).toBeVisible();
+  await page.goto("/admin/inbox");
+  await expect(page.getByText("识别并匹配课程")).toHaveCount(0);
+});
+
 test("复测进入原课程、21 天回顾和按需 PDF，撤回后不展示", async ({ page, request }) => {
   await loginAdmin(page);
-  await page.goto("/admin/lessons/1");
+  await page.goto("/admin/lessons?filter=notes&range=all");
+  const lessonLink = page.getByRole("link", { name: /英语/ }).first();
+  const id = /lessons\/(\d+)/.exec((await lessonLink.getAttribute("href")) ?? "")?.[1];
+  expect(id).toBeTruthy();
+  await lessonLink.click();
   await page.getByRole("link", { name: "用这节课备课" }).click();
+  await expect(page.getByLabel("讲义、错题或课堂纪要")).not.toHaveValue("");
   await page.getByRole("button", { name: "载入数学示例" }).click();
   await page.getByLabel("课件标题").fill("复测示例课件");
   await page.getByRole("checkbox", { name: /已核对题目/ }).check();
@@ -515,7 +566,7 @@ test("复测进入原课程、21 天回顾和按需 PDF，撤回后不展示", a
   await page.getByRole("button", { name: "确认记录复测" }).click();
   await expect(page.getByText("已记录，学习档案已同步。")).toBeVisible();
   const url = page.url();
-  await page.goto("/lessons/1");
+  await page.goto(`/lessons/${id}`);
   await expect(page.getByText(/仍需练习负系数/)).toBeVisible();
   await page.goto("/materials/review");
   await expect(page.getByText(/仍需练习负系数/)).toBeVisible();

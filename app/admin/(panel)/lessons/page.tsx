@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton } from "@/components/admin/buttons";
+import { CopyWeek } from "./copy-week";
 import { PageHeader } from "@/components/admin/page-header";
 import { SubjectTag } from "@/components/subject-mark";
 import { Button } from "@/components/ui/button";
 import { lessonStatusLabel } from "@/lib/labels";
-import { hasNotes } from "@/lib/lesson";
-import { listLessonsBetween, type LessonWithSubject } from "@/lib/queries";
+import { hasNotes, lessonWork, lessonPhase } from "@/lib/lesson";
+import { listLessonsBetween, listPastLessons, type LessonWithSubject } from "@/lib/queries";
 import {
   addDays,
   formatDateWithWeekday,
@@ -17,15 +17,16 @@ import {
   formatWeekRange,
   isDateString,
   todayKey,
+  nowTimeKey,
   weekDays,
   weekStart,
 } from "@/lib/time";
-import { copyWeekAction } from "../../actions";
 
 export const metadata: Metadata = { title: "课程与纪要" };
 
 function LessonRow({ lesson, today }: { lesson: LessonWithSubject; today: string }) {
-  const needsNotes = lesson.status !== "cancelled" && lesson.date <= today && !hasNotes(lesson);
+  const phase = lessonPhase(lesson, today, nowTimeKey());
+  const needsNotes = phase === "done" && !hasNotes(lesson);
   return (
     <li>
       <Link
@@ -42,11 +43,11 @@ function LessonRow({ lesson, today }: { lesson: LessonWithSubject; today: string
         </span>
         <SubjectTag name={lesson.subject.name} hue={lesson.subject.hue} />
         <span className="min-w-0 flex-1 truncate text-ink">{lesson.topic}</span>
-        <span className="text-sm text-ink-3">{lessonStatusLabel(lesson.status)}</span>
+        <span className="text-sm text-ink-3">{phase === "verify" ? "待核实" : phase === "ongoing" ? "上课时间" : lessonStatusLabel(lesson.status)}</span>
         <span
           className={cn(
             "w-20 text-right text-sm font-medium",
-            needsNotes ? "text-mark" : hasNotes(lesson) ? "text-success" : "text-ink-3",
+            needsNotes ? "text-warning" : hasNotes(lesson) ? "text-success" : "text-ink-3",
           )}
         >
           {needsNotes ? "待写纪要" : hasNotes(lesson) ? "纪要已写" : ""}
@@ -62,11 +63,12 @@ export default async function LessonsPage({ searchParams }: PageProps<"/admin/le
   const filter = params.filter === "notes" ? "notes" : "week";
 
   if (filter === "notes") {
-    const recent = listLessonsBetween(addDays(today, -28), today)
-      .filter((lesson) => lesson.status !== "cancelled")
-      .reverse();
-    const pending = recent.filter((lesson) => !hasNotes(lesson));
-    const written = recent.filter(hasNotes).slice(0, 10);
+    const all = params.range === "all";
+    const recent = listPastLessons(today).filter(row => all || row.date >= addDays(today, -13));
+    const now = nowTimeKey();
+    const pending = recent.filter(row => lessonWork(row, today, now) === "notes");
+    const unconfirmed = recent.filter(row => lessonWork(row, today, now) === "verify");
+    const written = recent.filter(row => row.status === "done" && hasNotes(row)).slice(0, 10);
     return (
       <>
         <PageHeader
@@ -74,15 +76,19 @@ export default async function LessonsPage({ searchParams }: PageProps<"/admin/le
           description="选一节已经上过的课，把老师的总结粘贴进去。"
           back={{ href: "/admin/lessons", label: "返回课表" }}
         />
-        <h2 className="text-lg font-semibold text-ink">还没写纪要的课</h2>
+        <div className="mb-3 flex flex-wrap items-center gap-x-5">
+          <h2 className="text-lg font-semibold text-ink">{all ? "全部" : "近两周"}已上待补 · {pending.length}</h2>
+          <Link className="inline-flex min-h-11 items-center text-brand" href={all ? "/admin/lessons?filter=notes" : "/admin/lessons?filter=notes&range=all"}>{all ? "只看近两周" : "查看全部历史"}</Link>
+          {!!unconfirmed.length && <Link href={`/admin?queue=verify${all ? "&range=all" : ""}`} className="inline-flex min-h-11 items-center text-brand">另有 {unconfirmed.length} 节待核实 →</Link>}
+        </div>
         {pending.length === 0 ? (
-          <p className="mt-3 text-ink-2">最近四周的课都写好纪要了。</p>
+          <p className="mt-3 text-ink-2">此范围内没有已上课、待补纪要的课程。</p>
         ) : (
           <ul className="mt-3 divide-y divide-rule border-y border-rule">
             {pending.map((lesson) => (
               <li key={lesson.id}>
                 <Link
-                  href={`/admin/lessons/${lesson.id}`}
+                  href={`/admin/lessons/${lesson.id}?from=record${all ? "&range=all" : ""}`}
                   className="flex flex-wrap items-center gap-3 py-3 hover:bg-surface"
                 >
                   <span className="tabular w-40 text-ink-2">
@@ -108,7 +114,7 @@ export default async function LessonsPage({ searchParams }: PageProps<"/admin/le
               {written.map((lesson) => (
                 <li key={lesson.id}>
                   <Link
-                    href={`/admin/lessons/${lesson.id}`}
+                    href={`/admin/lessons/${lesson.id}?from=record${all ? "&range=all" : ""}`}
                     className="flex flex-wrap items-center gap-3 py-3 hover:bg-surface"
                   >
                     <span className="tabular w-40 text-ink-2">
@@ -153,13 +159,13 @@ export default async function LessonsPage({ searchParams }: PageProps<"/admin/le
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-4">
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <Button asChild variant="ghost" size="icon-sm" aria-label="上一周">
             <Link href={`/admin/lessons?w=${addDays(start, -7)}`}>
               <ChevronLeft />
             </Link>
           </Button>
-          <h2 className="tabular min-w-44 text-center font-semibold text-ink">{formatWeekRange(start)}</h2>
+          <h2 className="tabular min-w-40 text-center font-semibold text-ink">{formatWeekRange(start)}</h2>
           <Button asChild variant="ghost" size="icon-sm" aria-label="下一周">
             <Link href={`/admin/lessons?w=${addDays(start, 7)}`}>
               <ChevronRight />
@@ -172,26 +178,8 @@ export default async function LessonsPage({ searchParams }: PageProps<"/admin/le
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <ActionButton
-            action={copyWeekAction.bind(null, addDays(start, -7), start)}
-            confirm={{
-              title: "把上一周的课表复制到这一周？",
-              description: "会按上一周的科目和时间新增“待上课”的课程，这一周已有的同一节课不会重复添加。",
-              confirmText: "复制",
-            }}
-          >
-            复制上周课表到这周
-          </ActionButton>
-          <ActionButton
-            action={copyWeekAction.bind(null, start, addDays(start, 7))}
-            confirm={{
-              title: "把这一周的课表复制到下一周？",
-              description: "会按这一周的科目和时间新增“待上课”的课程，下一周已有的同一节课不会重复添加。",
-              confirmText: "复制",
-            }}
-          >
-            复制这周课表到下周
-          </ActionButton>
+          <Button asChild variant="outline"><Link href={`/admin/scheduling?w=${start}`}>排课助手</Link></Button>
+          <CopyWeek key={start} start={start} />
         </div>
       </div>
 

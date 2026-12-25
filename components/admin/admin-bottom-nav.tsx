@@ -12,7 +12,7 @@ import {
 import { cn } from "cn";
 
 const ITEMS = [
-  { href: "/admin", label: "概览", icon: LayoutDashboard },
+  { href: "/admin", label: "待办", icon: LayoutDashboard },
   { href: "/admin/upload", label: "上传", icon: Upload },
   { href: "/admin/lessons", label: "课程", icon: CalendarRange },
   { href: "/admin/materials", label: "资料", icon: FolderOpen },
@@ -37,7 +37,7 @@ export function AdminBottomNav() {
   return (
     <nav
       aria-label="管理快捷导航"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-surface pb-[env(safe-area-inset-bottom)] xl:hidden"
     >
       <ul className="mx-auto flex max-w-7xl">
         {ITEMS.map(({ href, label, icon: Icon }) => {

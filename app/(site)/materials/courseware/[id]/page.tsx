@@ -1,5 +1,5 @@
 import { ReviewList } from "@/components/site/review-list";
-import Link from "next/link";
+import { ReturnLink } from "@/components/site/reading-flow";
 import { notFound } from "next/navigation";
 import { CoursewareReader } from "@/components/site/courseware-reader";
 import { WeChatDownloadHint } from "@/components/site/wechat-hint";
@@ -13,8 +13,8 @@ export default async function CoursewarePage({ params }: PageProps<"/materials/c
   await requireViewer();
   const row = getCourseware(Number((await params).id));
   if (!row) notFound();
-  return <div className="mx-auto max-w-3xl">
-    <Link className="inline-block py-3 text-brand" href="/materials">← 返回资料</Link>
+  return <div className="reading-detail mx-auto max-w-3xl">
+    <ReturnLink href="/materials?view=decks" label="讲解与自测" />
     <h1 className="mb-6 text-2xl font-semibold wrap-anywhere">{row.deck.title}</h1>
     <CoursewareReader deck={row.deck} />
       <ReviewList deckId={row.id} />

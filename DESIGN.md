@@ -148,7 +148,7 @@ MiSans VF 从顶栏到底栏统一正文与标题；数字与课表时间使用 
 - **Display**（600，`text-2xl`→`text-3xl` 响应式，行高 1.2–1.25）：学生档案首页标题、科目页 `h1`。
 - **Headline**（600，`text-lg` / 1.1875rem）：红笔区 `RedPenHeading`、管理 `FormSection` 标题。
 - **Title**（600，`text-base`–`text-xl`）：课表格内科目名、区块小标题。
-- **Body**（400，`1rem` / 行高 1.65）：全局 `body`；纪要 `prose-note` 行高 1.75，长文限宽约 `68ch`。
+- **Body**（400，`1rem` / 行高 1.65）：全局 `body`；纪要 `prose-note` 行高 1.75，课程长文限宽约 `34em`。
 - **Label**（500，`text-sm` / 0.8125rem–0.9375rem，`tracking-[0.01em]`）：表单标签、导航项、日期条星期字。
 
 ### Named Rules
@@ -160,10 +160,11 @@ MiSans VF 从顶栏到底栏统一正文与标题；数字与课表时间使用 
 ## Layout
 
 - **容器**：家长端 `main` 水平居中 `max-w-7xl`（80rem），水平内边距 `px-4` / `sm:px-6`；窄表单页 `max-w-2xl`，课节详情 `max-w-3xl`。
-- **顶栏**：`BrandBar` 粘性 `h-14`，内层同样 `max-w-7xl`。
-- **首页栅格**：移动优先；`lg` 起主栏展示 `WeekGrid` 七列课表，`xl` 将红笔侧栏收到右侧单栏；`lg:hidden` / `hidden lg:block` 切换移动日期条与桌面网格。
-- **课表**：`WeekStrip` 七等分列、`min-h-11 min-w-11` 日期触控格；`WeekGrid` 七列 `border-rule` 分栏，列内 `LessonBlock` 纵向堆叠 `gap-1.5`。
-- **节奏**：区块间距常见 `gap-6`–`gap-10`；表单组 `space-y-5`；管理导航项 `py-3.5`。
+- `BrandBar` 顶栏粘性定位，高度 `h-14`，查看端内层 `max-w-7xl`，教务端与工作台同宽，最大 `90rem`。
+- 「今天」以最近可用的课次为主。手机先排时间、主题、课前准备和单一主操作。桌面左侧读课堂内容，右侧查日期与同科资料。没有排课时用一行文字带完整课表入口。
+- 日期条 `WeekStrip` 七等分，使用整格热区。桌面完整课表使用七列 `WeekGrid`。科目列表中的纪要正文最多三行，详情保留完整内容。
+- 资料页先给出检索和按最近更新排列的文件列表，文件名和标题允许换行。混合资料册先排文档，后排图片。
+- **节奏**：区块间距常见 `gap-6`–`gap-10`；表单组 `space-y-5`；管理导航项 `min-h-11`。
 
 ## Elevation & Depth
 
@@ -184,7 +185,7 @@ MiSans VF 从顶栏到底栏统一正文与标题；数字与课表时间使用 
 ### Buttons
 
 - **Character：** 扎实、可追溯——主操作用墨蓝实心，次要描边，老师相关操作用 `mark` 浅红底。
-- **Shape：** `rounded-lg`，默认 `h-11`（44px），`sm` `h-9`，`lg` `h-12`；`icon` `size-11`。
+- **Shape：** `rounded-lg`，默认 `h-11`（44px），`sm` `min-h-11`，`lg` `h-12`；`icon` 和 `icon-sm` 都为 `size-11`。
 - **Primary（default）：** `bg-brand` / 白字，hover `brand-hover`，过渡 150ms。
 - **Outline / Secondary / Ghost / Destructive / Mark / Link：** 见 `components/ui/button.tsx`；`link` 无高度限制、品牌色下划线。
 - **Focus：** 全局 `:focus-visible` 2px `brand` 外描边，offset 2px。
@@ -207,8 +208,9 @@ MiSans VF 从顶栏到底栏统一正文与标题；数字与课表时间使用 
 
 ### Navigation
 
-- **SiteNav（家长顶栏）：** 白字半透明项，`aria-current` 页 `bg-white/15`；`h-9 rounded-md px-3`。
-- **AdminNav：** 纸面底 `border-b`，活跃项 `text-brand` + 底部 `h-0.5` 品牌下划线（非 Tab 胶囊）。
+- 查看端「今天、课表、资料、科目」共用一套选中规则。顶部链接 `h-11`，手机固定底栏避让安全区。详情返回时恢复来源和原行焦点。
+- 教务端 `xl` 起使用分组侧栏，当前入口以浅墨蓝底、墨蓝字标出。平板保留待办与详情并列，手机逐条核对。编辑课程时保存条让底部导航隐藏。
+- 日期和页签只对切换后的内容做 160ms 淡入，返回行短暂浅蓝提示，导航保持位置。开启减少动态效果时取消位移、绘制延迟和滚动动画。
 
 ### 红笔批注（签名组件）
 

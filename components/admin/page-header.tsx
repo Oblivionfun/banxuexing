@@ -18,7 +18,7 @@ export function PageHeader({
       {back ? (
         <Link
           href={back.href}
-          className="mb-3 inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink"
+          className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-ink-3 hover:text-ink"
         >
           <ChevronLeft className="size-4" />
           {back.label}
@@ -26,10 +26,10 @@ export function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-ink">{title}</h1>
+          <h1 className="text-2xl font-semibold text-ink wrap-anywhere">{title}</h1>
           {description ? <p className="mt-1.5 text-ink-2">{description}</p> : null}
         </div>
-        {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        {actions ? <div className="flex min-w-0 flex-wrap gap-2">{actions}</div> : null}
       </div>
     </div>
   );

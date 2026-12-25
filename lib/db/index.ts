@@ -24,7 +24,7 @@ function seed(db: Db) {
   const existing = db.select().from(schema.students).limit(1).all();
   if (existing.length > 0) return;
   db.transaction((tx) => {
-    tx.insert(schema.students).values({ id: STUDENT_ID, name: DEFAULT_STUDENT_NAME }).run();
+    tx.insert(schema.students).values({ id: STUDENT_ID, name: process.env.BXX_OCR_MODE ? "示例同学" : DEFAULT_STUDENT_NAME }).run();
     DEFAULT_SUBJECTS.forEach((subject, index) => {
       tx.insert(schema.subjects)
         .values({ studentId: STUDENT_ID, ...subject, sortOrder: index })

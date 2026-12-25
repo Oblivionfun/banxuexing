@@ -26,6 +26,7 @@ function RowActions({ kind, id, label }: { kind: "lesson" | "set" | "file"; id: 
           title: "彻底删除？",
           description: `「${label}」会被永久删除，文件也会从服务器上移除，无法恢复。`,
           confirmText: "彻底删除",
+          destructive: true,
         }}
       >
         <Trash2 className="text-danger" />

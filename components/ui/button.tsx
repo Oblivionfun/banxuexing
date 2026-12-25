@@ -11,18 +11,18 @@ const buttonVariants = cva(
         default: "bg-brand text-white hover:bg-brand-hover active:bg-brand-hover",
         outline:
           "border-rule-strong bg-surface text-ink hover:border-ink-3 hover:bg-paper",
-        secondary: "bg-secondary text-ink hover:bg-[#e4e8ee]",
+        secondary: "bg-secondary text-ink hover:bg-rule",
         ghost: "text-ink-2 hover:bg-secondary hover:text-ink",
-        destructive: "bg-danger-tint text-danger hover:bg-[#fadad7]",
-        mark: "bg-mark-tint text-mark hover:bg-[#f9dfdb]",
+        destructive: "bg-danger-tint text-danger hover:bg-danger/15",
+        mark: "bg-mark-tint text-mark hover:bg-mark/15",
         link: "h-auto px-0 text-brand underline-offset-4 hover:underline",
       },
       size: {
         default: "h-11 px-4 text-base",
-        sm: "h-9 px-3 text-sm",
+        sm: "min-h-11 px-3 text-sm",
         lg: "h-12 px-5 text-base",
         icon: "size-11",
-        "icon-sm": "size-9",
+        "icon-sm": "size-11",
       },
     },
     defaultVariants: {

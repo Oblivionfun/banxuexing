@@ -20,8 +20,8 @@ export default async function RequestsPage({ searchParams }: PageProps<"/admin/r
     <>
       <PageHeader title="演示预约" description="请按访客留下的联系方式约定演示时间。" />
       <nav className="flex gap-6 text-brand">
-        <Link className="py-3 aria-current:underline" aria-current={!handled ? "page" : undefined} href="/admin/requests">待联系</Link>
-        <Link className="py-3 aria-current:underline" aria-current={handled ? "page" : undefined} href="/admin/requests?status=done">已联系</Link>
+        <Link className="py-3 aria-[current=page]:underline" aria-current={!handled ? "page" : undefined} href="/admin/requests">待联系</Link>
+        <Link className="py-3 aria-[current=page]:underline" aria-current={handled ? "page" : undefined} href="/admin/requests?status=done">已联系</Link>
       </nav>
       {!requests.length && <p className="py-6">暂无{handled ? "已联系" : "待联系"}的预约。</p>}
       {requests.slice(0, limit).map((row) => (

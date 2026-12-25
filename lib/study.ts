@@ -32,3 +32,9 @@ export function latestReviews<T extends { deckId: number; page: number; date: st
   }
   return map;
 }
+
+export function practiceToReview<T extends { page: number; correct?: boolean; date?: string }>(rows: T[]) {
+  return rows.filter(row => row.page >= 0 && !row.correct)
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+    .slice(0, 4);
+}

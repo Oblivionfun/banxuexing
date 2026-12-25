@@ -11,7 +11,6 @@ import { materialCategoryLabel } from "@/lib/labels";
 import { getMaterialSet, listSubjects } from "@/lib/queries";
 import { formatDateTime } from "@/lib/time";
 import { deleteMaterialSetAction } from "../../../actions";
-import { NotifyButton } from "../../notify-button";
 import { SetForm } from "./set-form";
 
 export const metadata: Metadata = { title: "编辑资料册" };
@@ -31,12 +30,11 @@ export default async function EditMaterialSetPage({ params }: PageProps<"/admin/
         actions={
           <>
             <Button asChild variant="outline" size="sm">
-              <Link href={`/materials/${set.id}`}>
+              <Link href={`/materials/${set.id}`} target="_blank" rel="noopener noreferrer">
                 <ExternalLink />
-                家长端效果
+                预览已保存的档案<span className="sr-only">（新窗口）</span>
               </Link>
             </Button>
-            {files.length > 0 ? <NotifyButton kind="set" id={set.id} notifiedAt={set.notifiedAt} /> : null}
           </>
         }
       />
@@ -46,7 +44,10 @@ export default async function EditMaterialSetPage({ params }: PageProps<"/admin/
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <SetForm
+          key={set.id}
           setId={set.id}
+          hasFiles={files.length > 0}
+          notifiedAt={set.notifiedAt}
           subjects={listSubjects().map(({ id: sid, name }) => ({ id: sid, name }))}
           initial={{ subjectId: set.subjectId, category: set.category, title: set.title, note: set.note }}
         />

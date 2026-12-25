@@ -6,7 +6,7 @@ import { SubmitButton } from "@/components/admin/buttons";
 
 export function Receive() {
   const [message, action] = useActionState(enqueue, "");
-  return <form action={action} className="space-y-4 rounded-lg border border-rule bg-surface p-5">
+  return <form action={action} className="space-y-4 border-t border-rule p-4">
     <label className="block font-medium">来源<select className="field mt-2" name="kind">
       <option value="wechat">企微群消息</option><option value="meeting">腾讯会议转写</option>
     </select></label>

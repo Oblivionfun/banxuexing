@@ -1,17 +1,28 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CircleCheck, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Segmented, SubjectPicker, type SegmentOption } from "@/components/admin/choice";
 import { Field } from "@/components/admin/field";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { suggestLesson, type GroupMessageKind, type LessonCandidate } from "@/lib/group-message";
 import { lessonStatusLabel } from "@/lib/labels";
 import { formatDateWithWeekday, fromMinutes, isTimeString, toMinutes } from "@/lib/time";
-import { analyzeGroupMessageAction, applyGroupMessageAction, lessonCandidatesAction } from "../../import-actions";
+import { analyzeGroupMessageAction, applyGroupMessageAction, lessonCandidatesAction, type ImportCandidate } from "../../import-actions";
 
 type SubjectOption = { id: number; name: string; hue: number; teacherName: string; lessonMinutes: number };
 
@@ -48,19 +59,22 @@ function choice(id: number | null, candidates: LessonCandidate[], date: string) 
 }
 
 export function ImportFlow({
-  initial = "", itemId,
+  initial = "",
+  itemId,
   subjects,
   today,
   aiEnabled,
 }: {
-  initial?: string; itemId?: number;
+  initial?: string;
+  itemId?: number;
   subjects: SubjectOption[];
   today: string;
   aiEnabled: boolean;
 }) {
   const [raw, setRaw] = useState(initial);
+  const [analyzedText, setAnalyzedText] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [candidates, setCandidates] = useState<LessonCandidate[]>([]);
+  const [candidates, setCandidates] = useState<ImportCandidate[]>([]);
   const [engineNote, setEngineNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
@@ -68,20 +82,36 @@ export function ImportFlow({
   const [analyzing, startAnalyzing] = useTransition();
   const [saving, startSaving] = useTransition();
   const [loadingLessons, startLoadingLessons] = useTransition();
+  const resultsRef = useRef<HTMLElement>(null);
+  const lookupId = useRef(0);
+  const hasDraft = Boolean(draft);
+  const stale = hasDraft && analyzedText !== raw;
+
+  useEffect(() => {
+    if (hasDraft && window.matchMedia("(max-width: 63.99rem)").matches) {
+      resultsRef.current?.focus({ preventScroll: true });
+      resultsRef.current?.scrollIntoView({ block: "start" });
+    }
+  }, [hasDraft]);
 
   const subject = subjects.find((item) => item.id === draft?.subjectId);
   const update = (patch: Partial<Draft>) => setDraft((current) => (current ? { ...current, ...patch } : current));
 
   const analyze = () =>
     startAnalyzing(async () => {
-      const result = await analyzeGroupMessageAction(raw, itemId);
+      const result = await analyzeGroupMessageAction(raw, itemId).catch(() => ({
+        ok: false as const, error: "识别没有完成，原文已保留，请重试。",
+      }));
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
       const { parsed } = result;
       const matched = subjects.find((item) => item.id === parsed.subjectId);
+      const suggested = result.candidates.find((item) => item.id === result.suggestedLessonId);
+      const date = parsed.date ?? suggested?.date ?? today;
       const startTime = parsed.startTime ?? "";
+      setAnalyzedText(raw);
       setSaved(null);
       setErrors({});
       setFormError("");
@@ -92,8 +122,8 @@ export function ImportFlow({
       setDraft({
         kind: parsed.kind,
         subjectId: parsed.subjectId,
-        date: parsed.date ?? today,
-        lessonChoice: choice(result.suggestedLessonId, result.candidates, parsed.date ?? today),
+        date,
+        lessonChoice: choice(result.suggestedLessonId, result.candidates, date),
         startTime,
         endTime: endFor(startTime, matched?.lessonMinutes ?? 90),
         topic: parsed.topic,
@@ -103,17 +133,23 @@ export function ImportFlow({
         homework: parsed.homework,
         prep: parsed.prep,
         teacherName: parsed.teacherName,
-        updateTeacher: Boolean(parsed.teacherName && matched && parsed.teacherName !== matched.teacherName),
+        updateTeacher: false,
       });
     });
 
-  const reloadLessons = (next: Draft) =>
+  const reloadLessons = (next: Draft) => {
+    const request = ++lookupId.current;
+    setDraft({ ...next, lessonChoice: null });
+    setCandidates([]);
+    setFormError("");
     startLoadingLessons(async () => {
-      if (!next.subjectId) {
-        setCandidates([]);
+      if (!next.subjectId || !next.date) return;
+      const list = await lessonCandidatesAction(next.subjectId, next.date).catch(() => null);
+      if (request !== lookupId.current) return;
+      if (!list) {
+        setFormError("暂时无法读取课表，请重新选择科目或日期。");
         return;
       }
-      const list = await lessonCandidatesAction(next.subjectId, next.date);
       setCandidates(list);
       const suggested = suggestLesson(list, {
         kind: next.kind ?? "notes",
@@ -123,6 +159,7 @@ export function ImportFlow({
       });
       setDraft((current) => (current ? { ...current, lessonChoice: choice(suggested, list, next.date) } : current));
     });
+  };
 
   const changeSubject = (id: number) => {
     if (!draft) return;
@@ -131,27 +168,26 @@ export function ImportFlow({
       ...draft,
       subjectId: id,
       endTime: endFor(draft.startTime, picked?.lessonMinutes ?? 90) || draft.endTime,
-      updateTeacher: Boolean(draft.teacherName && picked && draft.teacherName !== picked.teacherName),
+      updateTeacher: false,
     };
-    setDraft(next);
     reloadLessons(next);
   };
 
   const changeDate = (date: string) => {
     if (!draft) return;
-    const next = { ...draft, date };
-    setDraft(next);
-    if (date) reloadLessons(next);
+    reloadLessons({ ...draft, date });
   };
 
-  const save = () =>
+  const save = (overwrite = false) =>
     startSaving(async () => {
-      if (!draft?.kind || !draft.subjectId || draft.lessonChoice === null) return;
+      if (!draft?.kind || !draft.subjectId || draft.lessonChoice === null || saveDisabled) return;
       const result = await applyGroupMessageAction({
         itemId,
         kind: draft.kind,
         subjectId: draft.subjectId,
         lessonId: draft.lessonChoice === "new" ? null : draft.lessonChoice,
+        version: selected?.version,
+        overwrite,
         date: draft.date,
         startTime: draft.startTime,
         endTime: draft.endTime,
@@ -162,7 +198,11 @@ export function ImportFlow({
         homework: draft.homework,
         prep: draft.prep,
         teacherName: draft.updateTeacher ? draft.teacherName : "",
-      });
+        updateTeacher: draft.updateTeacher,
+        previousTeacher: subject?.teacherName,
+      }).catch(() => ({
+        ok: false as const, error: "未收到保存结果，请先核对课表，避免重复录入。", fieldErrors: {},
+      }));
       if (!result.ok) {
         setErrors(result.fieldErrors ?? {});
         setFormError(result.error);
@@ -178,10 +218,12 @@ export function ImportFlow({
   const selected = candidates.find((lesson) => lesson.id === draft?.lessonChoice);
   const overwriting =
     selected && draft?.kind ? (draft.kind === "plan" ? selected.hasPlan : selected.hasNotes) : false;
+  const saveDisabled = saving || loadingLessons || analyzing || stale || !draft?.date || !draft?.kind ||
+    !draft.subjectId || draft.lessonChoice === null || selected?.status === "cancelled";
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-      <section className="space-y-4">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-10">
+      <section className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start">
         {saved ? (
           <div className="flex gap-3 rounded-lg border border-rule bg-brand-tint px-4 py-3">
             <CircleCheck className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
@@ -198,38 +240,39 @@ export function ImportFlow({
             </div>
           </div>
         ) : null}
-        <Field label="老师原文" htmlFor="raw" hint="在微信里长按老师的消息，点“复制”，粘贴到这里。一次一条。">
+        <Field label="老师原文" htmlFor="raw" hint={itemId ? "可修正识别用的文字，待确认箱保留收到的原文。" : "从群里复制老师的消息，每次粘贴一条。"}>
           <textarea
             id="raw"
             value={raw}
+            readOnly={analyzing || saving}
+            maxLength={8000}
             onChange={(event) => setRaw(event.target.value)}
             placeholder={"例如：\n家长、同学您好，我是数学林老师。关于11月11日数学的课前反馈如下：\n1. 本次计划讲：……\n5. 课前准备/提醒：准备好数学教材"}
-            className="field min-h-72"
+            className={cn("field lg:min-h-72", draft ? "min-h-32" : "min-h-56")}
           />
         </Field>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={analyze} disabled={analyzing || !raw.trim()}>
+          <Button type="button" onClick={analyze} disabled={analyzing || saving || loadingLessons || !raw.trim()}>
             <Sparkles />
             {analyzing ? "正在识别…" : draft ? "重新识别" : "识别"}
           </Button>
-          <span className="text-sm text-ink-3">
-            {draft ? engineNote : aiEnabled ? "使用大模型识别，失败时按规则识别" : "按规则识别课前计划和课后总结"}
+          <span role="status" className={cn("text-sm", stale ? "text-warning" : "text-ink-2")}>
+            {stale ? "原文有改动，请重新识别。重新识别会替换当前草稿。" : draft ? engineNote : aiEnabled ? "使用大模型识别，失败时按规则识别" : "按规则识别课前计划和课后总结"}
           </span>
+          {stale && <Button type="button" variant="outline" onClick={() => setRaw(analyzedText)}>还原原文</Button>}
         </div>
       </section>
 
       {draft ? (
-        <section aria-label="确认识别结果" className="space-y-6">
+        <section aria-label="确认识别结果" ref={resultsRef} tabIndex={-1} inert={saving || analyzing}
+          className="min-w-0 scroll-mt-20 space-y-6">
+          <h2 className="text-lg font-semibold text-ink">核对识别结果</h2>
           <Field label="这是" error={draft.kind ? undefined : "看不出是课前还是课后发的，请选一下"}>
             <Segmented
               label="消息类型"
               value={draft.kind}
               options={KINDS}
-              onChange={(kind) => {
-                const next = { ...draft, kind };
-                setDraft(next);
-                reloadLessons(next);
-              }}
+              onChange={(kind) => reloadLessons({ ...draft, kind })}
             />
           </Field>
 
@@ -248,10 +291,12 @@ export function ImportFlow({
           </Field>
 
           {draft.subjectId ? (
-            <fieldset className="space-y-2" aria-busy={loadingLessons}>
+            <fieldset className="space-y-2" aria-busy={loadingLessons} disabled={loadingLessons || !draft.date}>
               <legend className="mb-1.5 text-sm font-medium tracking-[0.01em] text-ink-2">写到哪节课</legend>
-              {draft.lessonChoice === null && <p className="text-warning">时间不明确，请选择对应课程或明确新建。</p>}
-              {candidates.length === 0 ? (
+              {loadingLessons ? <p role="status" className="text-ink-2">正在查找课程…</p>
+                : !draft.date ? <p className="text-warning">请先选择日期。</p>
+                : draft.lessonChoice === null && <p className="text-warning">请核对时间，选择已有课程或明确新建。</p>}
+              {candidates.length === 0 && draft.lessonChoice === "new" ? (
                 <p className="text-sm text-ink-3">这几天{subject?.name}没有排课，保存时会新建一节。</p>
               ) : null}
               {candidates.map((lesson) => (
@@ -265,6 +310,7 @@ export function ImportFlow({
                   <input
                     type="radio"
                     name="lessonChoice"
+                    disabled={lesson.status === "cancelled"}
                     checked={draft.lessonChoice === lesson.id}
                     onChange={() => update({ lessonChoice: lesson.id })}
                     className="mt-1 size-4 accent-brand"
@@ -404,7 +450,7 @@ export function ImportFlow({
           ) : null}
 
           {draft.teacherName && subject && draft.teacherName !== subject.teacherName ? (
-            <label className="flex cursor-pointer items-start gap-3 text-[0.9375rem] text-ink">
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 text-base text-ink">
               <input
                 type="checkbox"
                 checked={draft.updateTeacher}
@@ -414,19 +460,36 @@ export function ImportFlow({
               <span>
                 同时把{subject.name}老师改成“{draft.teacherName}”
                 <span className="text-ink-3">（现在是“{subject.teacherName || "未填写"}”）</span>
+                <span className="mt-1 block text-sm text-ink-2">勾选后会更新该科目所有课程上的任课老师。</span>
+                {errors.teacherName && <span className="block text-sm text-danger">{errors.teacherName}</span>}
               </span>
             </label>
           ) : null}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-rule pt-5">
-            <Button
-              type="button"
-              onClick={save}
-              disabled={saving || loadingLessons || !draft.kind || !draft.subjectId || draft.lessonChoice === null}
-              className="min-w-32"
-            >
-              {saving ? "正在保存…" : "保存到这节课"}
-            </Button>
+            {selected && overwriting ? (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button type="button" disabled={saveDisabled}>{saving ? "正在保存…" : "保存到这节课"}</Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>覆盖已有{draft.kind === "plan" ? "课前计划" : "课后纪要"}？</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      将用当前草稿替换{subject?.name} {formatDateWithWeekday(selected.date)} {selected.startTime} 的原有内容。
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>取消</AlertDialogCancel>
+                    <AlertDialogAction variant="destructive" onClick={() => save(true)} disabled={saveDisabled}>确认覆盖</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            ) : (
+              <Button type="button" onClick={() => save()} disabled={saveDisabled} className="min-w-32">
+                {saving ? "正在保存…" : "保存到这节课"}
+              </Button>
+            )}
             {formError ? (
               <p role="alert" className="text-sm text-danger">
                 {formError}

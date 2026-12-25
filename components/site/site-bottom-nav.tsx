@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useReadingSection } from "./reading-flow";
 import { BookOpen, CalendarDays, FolderOpen, House } from "lucide-react";
 import { cn } from "cn";
 
 const ITEMS = [
   {
     href: "/",
-    label: "本周",
+    label: "今天",
     icon: House,
     active: (path: string) => path === "/" || path.startsWith("/lessons"),
   },
@@ -33,7 +33,7 @@ const ITEMS = [
 ] as const;
 
 export function SiteBottomNav() {
-  const pathname = usePathname();
+  const pathname = useReadingSection();
   return (
     <nav
       aria-label="主导航"

@@ -25,7 +25,7 @@ export function Wordmark({ href = "/", onLight = false }: { href?: string; onLig
 export function BrandBar({ children, home = "/" }: { children?: ReactNode; home?: string }) {
   return (
     <header className="sticky top-0 z-30 bg-brand pt-[env(safe-area-inset-top)] text-white">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
+      <div className={`mx-auto flex h-14 items-center gap-4 px-4 sm:px-6 ${home === "/admin" ? "max-w-[90rem]" : "max-w-7xl"}`}>
         <Wordmark href={home} />
         {children}
       </div>

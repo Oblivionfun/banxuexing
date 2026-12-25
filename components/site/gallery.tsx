@@ -17,7 +17,7 @@ export function Gallery({ images, numbered = true }: { images: GalleryImage[]; n
     <>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {images.map((image, position) => (
-          <li key={image.id}>
+          <li key={image.id} id={`file-${image.id}`} className="rounded-md target:ring-2 target:ring-brand target:ring-offset-2 focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2">
             <button
               type="button"
               onClick={() => setIndex(position)}

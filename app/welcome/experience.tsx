@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, ChevronRight, RotateCcw } from "lucide-react";
 import { Field } from "@/components/admin/field";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,12 @@ export function LessonDemo() {
   const [draft, setDraft] = useState(example);
   const [feedback, setFeedback] = useState(example);
   const [answer, setAnswer] = useState<number>();
+  const title = useRef<HTMLHeadingElement>(null);
+  // 页内动作会卸载当前按钮，把键盘焦点带到新视角的标题。
+  function openView(next: View) {
+    setView(next);
+    requestAnimationFrame(() => title.current?.focus());
+  }
   function reset() {
     setDraft(example);
     setFeedback(example);
@@ -27,25 +33,26 @@ export function LessonDemo() {
   }
 
   return (
-    <section id="course" aria-label="课堂示例" className="paper-grid border-y border-rule">
-      <div className="site-width grid items-center gap-5 py-12 md:grid-cols-[2fr_3fr] md:gap-10 md:py-20 lg:gap-24">
+    <section id="course" tabIndex={-1} aria-label="课堂示例" className="paper-grid border-y border-rule">
+      <div className="site-width grid items-center gap-5 py-9 md:grid-cols-[2fr_3fr] md:gap-10 md:py-16 lg:gap-24">
         <div>
           <h2 className="text-2xl font-semibold lg:text-3xl">一节数学课，三个视角</h2>
-          <div className="mt-6 flex border-b border-rule md:mt-9 md:block md:border-t">
+          <p className="mt-3 text-ink-2">从一条课后反馈，看到家里的复习和孩子的练习。</p>
+          <div role="group" aria-label="切换课堂视角" className="mt-4 flex border-b border-rule md:mt-7 md:block md:border-t">
             {views.map(({ name, detail }) => (
-              <button key={name} type="button" aria-pressed={view === name} aria-label={name}
+              <button key={name} type="button" aria-pressed={view === name} aria-controls="lesson-example" aria-label={name}
                 onClick={() => setView(name)}
                 className="group flex min-h-12 flex-1 items-center justify-center border-b-2 border-transparent text-ink-2 transition-colors hover:text-brand aria-pressed:border-brand aria-pressed:text-brand md:w-full md:justify-between md:border-b md:border-rule md:py-5 md:text-left">
                 <span>
                   <span className="font-semibold md:text-lg">{name}</span>
                   <span className="mt-1 hidden text-ink-2 md:block">{detail}</span>
                 </span>
-                <ChevronRight className="hidden size-5 shrink-0 transition-transform group-aria-pressed:translate-x-1 md:block" />
+                <ChevronRight className="hidden size-5 shrink-0 motion-safe:transition-transform motion-safe:group-aria-pressed:translate-x-1 md:block" />
               </button>
             ))}
           </div>
         </div>
-        <div className="min-w-0 rounded-xl border border-rule-strong bg-surface">
+        <div id="lesson-example" className="min-w-0 rounded-xl border border-rule-strong bg-surface">
           <div className="flex items-center justify-between border-b border-rule px-5 py-2 sm:px-8">
             <span className="font-medium text-brand">初一数学 · 互动示例</span>
             <button className="flex min-h-11 items-center gap-1.5 text-sm text-ink-2 hover:text-brand" onClick={reset}>
@@ -54,7 +61,9 @@ export function LessonDemo() {
           </div>
           <div key={view} className="demo-sheet min-h-96 p-5 sm:p-8">
             <p className="tabular text-sm text-ink-3">周三　19:00 – 20:00</p>
-            <h3 className="mt-2 text-lg font-semibold sm:text-xl">解方程时，移项为什么要变号？</h3>
+            <h3 ref={title} tabIndex={-1} className="mt-2 text-lg font-semibold sm:text-xl">
+              <span className="sr-only">{view}，</span>解方程时，移项为什么要变号？
+            </h3>
             {view === "教务记录" && (
               <div className="mt-5">
                 <Field label="本节反馈" htmlFor="example-feedback" hint="只在本页预览，请使用虚构内容。">
@@ -63,7 +72,7 @@ export function LessonDemo() {
                 </Field>
                 <Button className="mt-5" disabled={!draft.trim()} onClick={() => {
                   setFeedback(draft.trim());
-                  setView("家庭档案");
+                  openView("家庭档案");
                 }}>确认并预览家庭档案 <ArrowRight /></Button>
               </div>
             )}
@@ -76,7 +85,7 @@ export function LessonDemo() {
                   <p>x = 5</p>
                 </div>
                 <p className="mt-4"><strong className="text-mark">下节准备　</strong>带上订正后的练习册。</p>
-                <button className="mt-2 inline-flex min-h-11 items-center gap-2 font-medium text-brand" onClick={() => setView("随堂练习")}>
+                <button className="mt-2 inline-flex min-h-11 items-center gap-2 font-medium text-brand" onClick={() => openView("随堂练习")}>
                   试做一道题 <ArrowRight className="size-4" />
                 </button>
               </>
@@ -94,7 +103,7 @@ export function LessonDemo() {
                   {answer === 7 ? "答对了！两边同时加 4，得到 2x = 14，再除以 2。" :
                     answer !== undefined ? "再试一次。先在等式两边同时加 4，看看右边是多少。" : "选出答案，查看解题提示。"}
                 </p>
-                <button className="mt-4 min-h-11 text-brand" onClick={() => setView("家庭档案")}>回看课堂例题</button>
+                <button className="mt-4 min-h-11 text-brand" onClick={() => openView("家庭档案")}>回看课堂例题</button>
               </div>
             )}
           </div>

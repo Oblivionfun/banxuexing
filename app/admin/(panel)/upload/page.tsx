@@ -15,10 +15,8 @@ export default async function UploadPage({ searchParams }: PageProps<"/admin/upl
     category,
     fileCount,
   }));
-  const initialSetId = Number(params.set) || undefined;
-  const initialSubject =
-    subjects.find((subject) => subject.slug === params.subject)?.id ??
-    sets.find((set) => set.id === initialSetId)?.subjectId;
+  const initialSet = sets.find((set) => set.id === Number(params.set));
+  const initialSubject = initialSet?.subjectId ?? subjects.find((subject) => subject.slug === params.subject)?.id;
 
   return (
     <>
@@ -30,7 +28,7 @@ export default async function UploadPage({ searchParams }: PageProps<"/admin/upl
         subjects={subjects}
         sets={sets}
         initialSubjectId={initialSubject}
-        initialSetId={initialSetId}
+        initialSetId={initialSet?.id}
       />
     </>
   );

@@ -59,7 +59,7 @@ export default function SettingsPage() {
 
         <FormSection
           title="企业微信群机器人"
-          description="设置后，课程纪要和新资料页面会出现“推送到企业微信群”按钮，一键把摘要和链接发到群里。"
+          description="保存机器人地址后，可在课程纪要和资料册中预览消息，确认后发送摘要和档案链接。"
         >
           <WebhookForm initial={getSetting("wecom_webhook") ?? ""} />
         </FormSection>

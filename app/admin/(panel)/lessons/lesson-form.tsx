@@ -4,6 +4,9 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
+import { hasNotes } from "@/lib/lesson";
+import { assignmentSuggestions } from "@/lib/summary-parser";
+import { NotifyButton } from "../notify-button";
 import { SubmitButton } from "@/components/admin/buttons";
 import { Segmented, SubjectPicker } from "@/components/admin/choice";
 import { Field } from "@/components/admin/field";
@@ -34,16 +37,20 @@ type SubjectOption = { id: number; name: string; hue: number; lessonMinutes: num
 
 export function LessonForm({
   lessonId,
+  notifiedAt,
+  version,
   initial,
   subjects,
   aiEnabled,
 }: {
   lessonId: number | null;
+  notifiedAt?: Date | null;
+  version?: number;
   initial: LessonFormValues;
   subjects: SubjectOption[];
   aiEnabled: boolean;
 }) {
-  const [state, formAction] = useActionState<FormState, FormData>(
+  const [state, formAction, pending] = useActionState<FormState, FormData>(
     saveLessonAction.bind(null, lessonId),
     {},
   );
@@ -58,6 +65,16 @@ export function LessonForm({
   const [homework, setHomework] = useState(initial.homework);
   const [prep, setPrep] = useState(initial.prep);
   const [raw, setRaw] = useState("");
+  const [rawUsed, setRawUsed] = useState("");
+  const [recordingUrl, setRecordingUrl] = useState(initial.recordingUrl);
+  const [planMd, setPlanMd] = useState(initial.planMd);
+  const [planPrep, setPlanPrep] = useState(initial.planPrep);
+  const dirty = subjectId !== initial.subjectId || date !== initial.date || startTime !== initial.startTime ||
+    endTime !== initial.endTime || status !== initial.status || source !== initial.source ||
+    topic !== initial.topic || summary !== initial.summaryMd || homework !== initial.homework || prep !== initial.prep ||
+    recordingUrl !== initial.recordingUrl || planMd !== initial.planMd || planPrep !== initial.planPrep || Boolean(raw && raw !== rawUsed);
+  const suggestions = assignmentSuggestions(summary).filter(row => row.field === "homework" ? !homework.trim() : !prep.trim());
+  const needsStatus = status === "planned" && hasNotes({ summaryMd: summary, homework, prep });
   const [structuring, startStructuring] = useTransition();
   // 服务端提示时间冲突后，再点一次保存即确认；之后改了日期或时间就要重新确认
   const [editedAfter, setEditedAfter] = useState<FormState | null>(null);
@@ -91,14 +108,20 @@ export function LessonForm({
       setSummary(parsed.summary);
       setHomework(parsed.homework);
       setPrep(parsed.prep);
-      if (status === "planned") setStatus("done");
+      setRawUsed(raw);
       if (source === "manual") setSource("wechat");
       if (result.note) toast.warning(result.note);
       else toast.success(result.engine === "ai" ? "已用大模型整理，请检查后保存" : "已按小标题拆分，请检查后保存");
     });
 
   return (
-    <form action={formAction} className="pb-20 sm:pb-0">
+    <>
+    {lessonId && hasNotes(initial) && initial.status === "done" && <div className="mb-5 flex flex-wrap items-center gap-3">
+      <NotifyButton kind="lesson" id={lessonId} notifiedAt={notifiedAt}
+        disabledReason={dirty || pending || structuring ? "请先保存课程，再推送到群" : undefined} />
+    </div>}
+    <form action={formAction} className="pb-28 sm:pb-0">
+      {version !== undefined && <input type="hidden" name="version" value={version} />}
       <input type="hidden" name="subjectId" value={subjectId ?? ""} />
       <input type="hidden" name="status" value={status} />
       <input type="hidden" name="allowOverlap" value={allowOverlap ? "1" : ""} />
@@ -200,7 +223,8 @@ export function LessonForm({
                 name="recordingUrl"
                 type="url"
                 inputMode="url"
-                defaultValue={initial.recordingUrl}
+                value={recordingUrl}
+                onChange={e => setRecordingUrl(e.target.value)}
                 placeholder="https://meeting.tencent.com/…"
                 className="field"
               />
@@ -215,10 +239,10 @@ export function LessonForm({
               </p>
             </div>
             <Field label="计划内容" htmlFor="planMd" hint="讲什么、时间怎么安排、用哪些资料" error={errors.planMd}>
-              <textarea id="planMd" name="planMd" defaultValue={initial.planMd} className="field min-h-32" />
+              <textarea id="planMd" name="planMd" value={planMd} onChange={e => setPlanMd(e.target.value)} className="field min-h-32" />
             </Field>
             <Field label="课前准备" htmlFor="planPrep" hint="一行一条，例如上课要带的教材、试卷" error={errors.planPrep}>
-              <textarea id="planPrep" name="planPrep" defaultValue={initial.planPrep} className="field min-h-20" />
+              <textarea id="planPrep" name="planPrep" value={planPrep} onChange={e => setPlanPrep(e.target.value)} className="field min-h-20" />
             </Field>
           </div>
         </div>
@@ -258,6 +282,17 @@ export function LessonForm({
               className="field min-h-40"
             />
           </Field>
+          {suggestions.length > 0 && <aside className="space-y-3 rounded-lg border border-rule bg-surface p-4">
+            <h3 className="font-semibold">核对正文中的布置</h3>
+            <p className="text-sm text-ink-2">只提取标题所在行。填入后请核对原文，保存时才会写入档案。</p>
+            {suggestions.map((row, index) => <div key={index} className="border-t border-rule pt-3">
+              <p className="wrap-anywhere">{row.original}</p>
+              {row.state === "suggest" ? <Button type="button" className="mt-2" variant="outline"
+                onClick={() => row.field === "homework" ? setHomework(row.value) : setPrep(row.value)}>
+                填入{row.field === "homework" ? "课后作业" : "下节课准备"}
+              </Button> : <p className="mt-1 text-sm text-ink-2">{row.state === "none" ? "明确无要求，保留空栏" : "需核对原文，请手动填写"}</p>}
+            </div>)}
+          </aside>}
           <Field label="课后作业" htmlFor="homework" hint="一行一条" error={errors.homework}>
             <textarea
               id="homework"
@@ -281,7 +316,12 @@ export function LessonForm({
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mt-8 sm:border-t-0 sm:bg-transparent sm:p-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
-          <SubmitButton className="min-w-32">{allowOverlap ? "仍然保存" : "保存"}</SubmitButton>
+          {needsStatus && <div className="flex w-full flex-wrap items-center gap-x-3 text-sm text-warning">
+            已填课后内容，请核实上课状态。
+            <button type="button" className="min-h-11 font-semibold text-brand" onClick={() => setStatus("done")}>确认已上课</button>
+          </div>}
+          <SubmitButton disabled={needsStatus || structuring} className="min-w-32">{allowOverlap ? "仍然保存" : "保存"}</SubmitButton>
+          {state.ok && !dirty && <p role="status" className="text-sm text-success">课程已保存，未推送到群。</p>}
           {state.error ? (
             <p role="alert" className={cn("text-sm", state.needsConfirm ? "text-warning" : "text-danger")}>
               {state.error}
@@ -290,5 +330,6 @@ export function LessonForm({
         </div>
       </div>
     </form>
+    </>
   );
 }

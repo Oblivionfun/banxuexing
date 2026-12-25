@@ -12,19 +12,22 @@ import { hasNotes } from "@/lib/lesson";
 import { getLesson, listSubjects } from "@/lib/queries";
 import { formatDateTime, formatDateWithWeekday } from "@/lib/time";
 import { deleteLessonAction } from "../../../actions";
-import { NotifyButton } from "../../notify-button";
 import { LessonForm } from "../lesson-form";
 
 export const metadata: Metadata = { title: "编辑课程" };
 
 export default async function EditLessonPage({ params, searchParams }: PageProps<"/admin/lessons/[id]">) {
   const { id } = await params;
-  const { saved } = await searchParams;
+  const { saved, from, range } = await searchParams;
   const found = getLesson(Number(id));
   if (!found) notFound();
   const { lesson, files } = found;
   const subjects = listSubjects();
   const notes = hasNotes(lesson);
+  const back = from === "notes" || from === "verify"
+    ? { href: `/admin?queue=${from}&lesson=${lesson.id}${range === "all" ? "&range=all" : ""}`, label: "返回今日待办" }
+    : from === "record" ? { href: "/admin/lessons?filter=notes" + (range === "all" ? "&range=all" : ""), label: "返回录入纪要" }
+    : { href: `/admin/lessons?w=${lesson.date}`, label: "返回课表" };
 
   return (
     <>
@@ -32,22 +35,21 @@ export default async function EditLessonPage({ params, searchParams }: PageProps
         title={`${lesson.subject.name} ${formatDateWithWeekday(lesson.date)}`}
         description={
           saved
-            ? "已保存。上完课后回来补上纪要，家长就能看到。"
+            ? notes ? "纪要已保存，学习档案已同步。" : "课程已保存，学习档案已同步。上课后可在这里补纪要。"
             : `${lesson.startTime}–${lesson.endTime}${lesson.subject.teacherName ? `，${lesson.subject.teacherName}` : ""}`
         }
-        back={{ href: `/admin/lessons?w=${lesson.date}`, label: "返回课表" }}
+        back={back}
         actions={
           <>
             <Button asChild variant="outline" size="sm">
               <Link href={`/admin/courseware?lesson=${lesson.id}`}>用这节课备课</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link href={`/lessons/${lesson.id}`}>
+              <Link href={`/lessons/${lesson.id}`} target="_blank" rel="noopener noreferrer">
                 <ExternalLink />
-                家长端效果
+                预览已保存的档案<span className="sr-only">（新窗口）</span>
               </Link>
             </Button>
-            {notes ? <NotifyButton kind="lesson" id={lesson.id} notifiedAt={lesson.notifiedAt} /> : null}
           </>
         }
       />
@@ -58,6 +60,8 @@ export default async function EditLessonPage({ params, searchParams }: PageProps
       <LessonForm
         key={lesson.updatedAt.getTime()}
         lessonId={lesson.id}
+        notifiedAt={lesson.notifiedAt}
+        version={lesson.updatedAt.getTime()}
         aiEnabled={isAiConfigured()}
         subjects={subjects.map(({ id: sid, name, hue, lessonMinutes }) => ({ id: sid, name, hue, lessonMinutes }))}
         initial={{

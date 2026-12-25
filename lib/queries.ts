@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { STUDENT_ID, getDb, readDbSnapshot, type Db } from "@/lib/db";
 import {
   activity,
@@ -24,7 +24,7 @@ import {
 } from "@/lib/db/schema";
 import { deckSchema } from "@/lib/courseware";
 import { latestReviews, teacherExcerpt, period } from "@/lib/study";
-import { addDays } from "@/lib/time";
+import { addDays, nowTimeKey } from "@/lib/time";
 
 export type SubjectRef = Pick<Subject, "id" | "name" | "slug" | "hue" | "teacherName">;
 export type LessonWithSubject = Lesson & { subject: SubjectRef };
@@ -93,7 +93,7 @@ export function getSubjectById(id: number): Subject | undefined {
   return getDb().select().from(subjects).where(eq(subjects.id, id)).get();
 }
 
-export function listSubjectsWithStats(today: string): SubjectWithStats[] {
+export function listSubjectsWithStats(today: string, now = nowTimeKey()): SubjectWithStats[] {
   const db = getDb();
   const materialCounts = db
     .select({ subjectId: materialSets.subjectId, count: sql<number>`count(*)` })
@@ -110,7 +110,7 @@ export function listSubjectsWithStats(today: string): SubjectWithStats[] {
       >`max(case when ${lessons.status} = 'done' then ${lessons.date} end)`,
       nextDate: sql<
         string | null
-      >`min(case when ${lessons.status} = 'planned' and ${lessons.date} >= ${today} then ${lessons.date} end)`,
+      >`min(case when ${lessons.status} = 'planned' and (${lessons.date} > ${today} or (${lessons.date} = ${today} and ${lessons.endTime} > ${now})) then ${lessons.date} end)`,
     })
     .from(lessons)
     .where(isNull(lessons.deletedAt))
@@ -129,8 +129,8 @@ export function listSubjectsWithStats(today: string): SubjectWithStats[] {
   });
 }
 
-function lessonRows(where: ReturnType<typeof and>, order: "asc" | "desc" = "asc", db: Db = getDb()) {
-  const rows = db
+function lessonRows(where: ReturnType<typeof and>, order: "asc" | "desc" = "asc", db: Db = getDb(), limit?: number) {
+  const query = db
     .select({ lesson: lessons, subject: subjectRef })
     .from(lessons)
     .innerJoin(subjects, eq(lessons.subjectId, subjects.id))
@@ -138,8 +138,8 @@ function lessonRows(where: ReturnType<typeof and>, order: "asc" | "desc" = "asc"
     .orderBy(
       order === "asc" ? asc(lessons.date) : desc(lessons.date),
       order === "asc" ? asc(lessons.startTime) : desc(lessons.startTime),
-    )
-    .all();
+    );
+  const rows = limit === undefined ? query.all() : query.limit(limit).all();
   return rows.map(({ lesson, subject }) => ({ ...lesson, subject }));
 }
 
@@ -163,6 +163,11 @@ export function listLessonsAround(subjectId: number, date: string, days = 14): L
       lte(lessons.date, addDays(date, days)),
     ),
   );
+}
+
+/** 历史待办不受选课列表 300 条上限的影响。 */
+export function listPastLessons(today: string) {
+  return lessonRows(and(isNull(lessons.deletedAt), lte(lessons.date, today), ne(lessons.status, "cancelled")), "desc");
 }
 
 export function listAllLessons(limit = 300): LessonWithSubject[] {
@@ -222,11 +227,24 @@ function firstPerSubject<T extends { subjectId: number }>(rows: T[]): T[] {
   });
 }
 
-export function listRecentNotes(limit = 6): LessonWithSubject[] {
-  return lessonRows(and(isNull(lessons.deletedAt), eq(lessons.status, "done"), notesWritten), "desc").slice(
-    0,
-    limit,
-  );
+/** 正在上课或尚未开始的最近一节，跨周查找。 */
+export function nextPlannedLesson(today: string, now: string): LessonWithSubject | undefined {
+  const [row] = lessonRows(and(isNull(lessons.deletedAt), eq(lessons.status, "planned"),
+    or(gt(lessons.date, today), and(eq(lessons.date, today), gt(lessons.endTime, now)))), "asc", getDb(), 1);
+  return row;
+}
+
+/** 空回顾提供跳到最近已上课日期的入口，不自动改变统计范围。 */
+export function latestCompletedDate(today: string) {
+  return getDb().select({ date: lessons.date }).from(lessons)
+    .where(and(isNull(lessons.deletedAt), eq(lessons.status, "done"), lte(lessons.date, today)))
+    .orderBy(desc(lessons.date)).limit(1).get()?.date;
+}
+
+/** 首页最近纪要，传入科目时可定位同科上一次反馈。 */
+export function listRecentNotes(through: string, limit = 6, subjectId?: number): LessonWithSubject[] {
+  return lessonRows(and(isNull(lessons.deletedAt), eq(lessons.status, "done"), lte(lessons.date, through),
+    subjectId === undefined ? undefined : eq(lessons.subjectId, subjectId), notesWritten), "desc", getDb(), limit);
 }
 
 /** 最近两周每个科目最新一次的作业和下节准备。 */
@@ -236,7 +254,8 @@ export function listRecentAssignments(today: string, days = 14): LessonWithSubje
       and(
         isNull(lessons.deletedAt),
         eq(lessons.status, "done"),
-        gte(lessons.date, addDays(today, -days)),
+        gte(lessons.date, addDays(today, 1 - days)),
+        lte(lessons.date, today),
         or(ne(lessons.homework, ""), ne(lessons.prep, "")),
       ),
       "desc",
@@ -245,13 +264,13 @@ export function listRecentAssignments(today: string, days = 14): LessonWithSubje
 }
 
 /** 接下来一周每个科目最近一节有"课前准备"的课。 */
-export function listUpcomingPlanPrep(today: string, days = 7): LessonWithSubject[] {
+export function listUpcomingPlanPrep(today: string, now: string, days = 7): LessonWithSubject[] {
   return firstPerSubject(
     lessonRows(
       and(
         isNull(lessons.deletedAt),
         eq(lessons.status, "planned"),
-        gte(lessons.date, today),
+        or(gt(lessons.date, today), and(eq(lessons.date, today), gt(lessons.startTime, now))),
         lte(lessons.date, addDays(today, days)),
         ne(lessons.planPrep, ""),
       ),
@@ -276,7 +295,8 @@ export function getLesson(
   return { lesson, files: attached };
 }
 
-export function listMaterialSets(subjectId?: number): MaterialSetSummary[] {
+/** 资料列表共用批量读取，排除已删除的册和文件。 */
+function setsWithFiles(subjectId?: number) {
   const db = getDb();
   const sets = db
     .select({ set: materialSets, subject: subjectRef })
@@ -293,14 +313,33 @@ export function listMaterialSets(subjectId?: number): MaterialSetSummary[] {
 
   const ids = sets.map(({ set }) => set.id);
   const setFiles = db
-    .select({ id: files.id, setId: files.setId, kind: files.kind, sortOrder: files.sortOrder })
+    .select({ id: files.id, setId: files.setId, kind: files.kind, originalName: files.originalName, createdAt: files.createdAt })
     .from(files)
     .where(and(inArray(files.setId, ids), isNull(files.deletedAt)))
     .orderBy(asc(files.sortOrder), asc(files.createdAt))
     .all();
 
-  return sets.map(({ set, subject }) => {
-    const own = setFiles.filter((file) => file.setId === set.id);
+  const grouped = new Map<number, typeof setFiles>();
+  for (const file of setFiles) {
+    if (file.setId == null) continue;
+    const own = grouped.get(file.setId) ?? [];
+    own.push(file);
+    grouped.set(file.setId, own);
+  }
+  return sets.map(({ set, subject }) => ({ set, subject, own: grouped.get(set.id) ?? [] }));
+}
+
+/** 检索只传资料册和原文件名等可见字段，按最新修改或上传排序。 */
+export function materialIndex() {
+  return setsWithFiles().map(({ set, subject, own }) => ({
+    id: set.id, title: set.title, category: set.category, subjectId: subject.id,
+    updated: own.reduce((latest, file) => Math.max(latest, file.createdAt.getTime()), set.updatedAt.getTime()),
+    files: own.map(({ id, kind, originalName }) => ({ id, kind, name: originalName })),
+  })).sort((a, b) => b.updated - a.updated || b.id - a.id);
+}
+
+export function listMaterialSets(subjectId?: number): MaterialSetSummary[] {
+  return setsWithFiles(subjectId).map(({ set, subject, own }) => {
     return {
       ...set,
       subject,
@@ -446,7 +485,15 @@ export function listPractice(db: Db = getDb(), through?: string) {
 
 /** 教务待确认箱，只展示最近 100 条，处理后继续显示后续消息。 */
 export function listInbox(handled = false) {
-  return getDb().select().from(inbox).where(eq(inbox.handled, handled)).orderBy(desc(inbox.id)).limit(100).all();
+  return getDb().select({ item: inbox, linkedId: lessons.id }).from(inbox)
+    .leftJoin(lessons, and(eq(lessons.id, inbox.lessonId), isNull(lessons.deletedAt)))
+    .where(eq(inbox.handled, handled)).orderBy(desc(inbox.id)).limit(100).all()
+    .map(({ item, linkedId }) => ({ ...item, lessonAvailable: linkedId != null }));
+}
+
+/** 工作台待确认总数不受列表分页限制。 */
+export function countPendingInbox() {
+  return getDb().select({ count: sql<number>`count(*)` }).from(inbox).where(eq(inbox.handled, false)).get()?.count ?? 0;
 }
 
 /** 原文只在教务审核时取出。 */

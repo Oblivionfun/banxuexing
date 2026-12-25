@@ -1,8 +1,8 @@
+import { ReturnLink } from "@/components/site/reading-flow";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, PackageOpen } from "lucide-react";
-import { SubjectCover } from "@/components/subject-cover";
+import { PackageOpen } from "lucide-react";
 import { SubjectTag } from "@/components/subject-mark";
 import { FileRows } from "@/components/site/file-rows";
 import { Gallery } from "@/components/site/gallery";
@@ -28,25 +28,16 @@ export default async function MaterialSetPage({ params }: PageProps<"/materials/
   const totalSize = files.reduce((sum, file) => sum + file.size, 0);
 
   return (
-    <>
-      <Link
-        href={`/subjects/${subject.slug}?tab=materials`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink"
-      >
-        <ChevronLeft className="size-4" />
-        {subject.name}资料
-      </Link>
+    <div className="reading-detail">
+      <ReturnLink href="/materials" label="资料列表" />
 
-      <header className="flex flex-wrap items-end gap-x-6 gap-y-4">
-        {images.length === 0 ? (
-          <SubjectCover slug={subject.slug} className="w-24 shrink-0 rounded-md border border-rule sm:w-28" />
-        ) : null}
+      <header className="flex flex-col items-start sm:flex-row sm:items-end gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <SubjectTag name={subject.name} hue={subject.hue} />
             <span className="text-sm text-ink-3">{materialCategoryLabel(set.category)}</span>
           </div>
-          <h1 className="mt-3 text-2xl font-semibold text-ink sm:text-3xl">{set.title}</h1>
+          <h1 className="mt-3 wrap-anywhere text-2xl font-semibold text-ink sm:text-3xl">{set.title}</h1>
           <p className="tabular mt-2 text-ink-2">
             {files.length} 个文件，共 {formatBytes(totalSize)}，上传于 {formatMonthDay(dateKeyOf(set.createdAt))}
           </p>
@@ -69,9 +60,14 @@ export default async function MaterialSetPage({ params }: PageProps<"/materials/
       <div className="mt-6 space-y-6">
         <WeChatDownloadHint />
         {files.length === 0 ? <p className="text-ink-3">这个资料册里还没有文件。</p> : null}
-        {images.length > 0 ? <Gallery images={images} /> : null}
-        <FileRows files={others} />
+        {!!images.length && !!others.length && <nav className="flex gap-6 border-b border-rule" aria-label="资料类型">
+          <Link replace className="inline-flex min-h-11 items-center font-medium text-brand" href="#documents">文档与录音 {others.length}</Link>
+          <Link replace className="inline-flex min-h-11 items-center font-medium text-brand" href="#pictures">图片 {images.length}</Link>
+        </nav>}
+        {!!others.length && <section aria-label="文档与录音" id="documents"><FileRows files={others} /></section>}
+        {!!images.length && <section aria-label="图片" id="pictures"><Gallery images={images} /></section>}
+        <Link className="inline-flex min-h-11 items-center font-medium text-brand" href={`/subjects/${subject.slug}?tab=materials`}>查看更多{subject.name}资料 →</Link>
       </div>
-    </>
+    </div>
   );
 }

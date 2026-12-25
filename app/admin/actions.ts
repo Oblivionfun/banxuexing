@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -16,14 +16,15 @@ import {
   students,
   subjects,
 } from "@/lib/db/schema";
+import { hasNotes } from "@/lib/lesson";
 import { fieldErrorsOf } from "@/lib/form";
 import { getLesson, getMaterialSet, getSubjectById, logActivity } from "@/lib/queries";
 import { createLesson, findOverlap } from "@/lib/services/lessons";
 import { createMaterialSet, materialSetInputSchema } from "@/lib/services/materials";
+import { copyScheduleWeek, type ScheduleOutcome } from "@/lib/services/schedule";
 import { removeBlob } from "@/lib/storage";
 import { SUBJECT_HUES } from "@/lib/subjects";
 import {
-  addDays,
   formatMonthDay,
   isDateString,
   isTimeString,
@@ -100,6 +101,7 @@ export async function saveLessonAction(
     return { error: "有几项需要修改，请看标红的地方。", fieldErrors: fieldErrorsOf(parsed.error) };
   }
   const data = parsed.data;
+  if (data.status === "planned" && hasNotes(data)) return { error: "已填课后内容，请先核实上课状态。" };
   const subject = getSubjectById(data.subjectId);
   if (!subject) return { error: "科目不存在，请刷新页面", fieldErrors: { subjectId: "请重新选择" } };
 
@@ -120,7 +122,12 @@ export async function saveLessonAction(
   } else {
     const existing = getLesson(id);
     if (!existing) return { error: "这节课不存在，可能已被删除" };
-    db.update(lessons).set(data).where(eq(lessons.id, id)).run();
+    const version = Number(text(formData, "version"));
+    if (!Number.isSafeInteger(version) || version !== existing.lesson.updatedAt.getTime() ||
+      db.update(lessons).set(data).where(and(eq(lessons.id, id), isNull(lessons.deletedAt),
+        eq(lessons.updatedAt, existing.lesson.updatedAt))).run().changes !== 1) {
+      return { error: "课程已在其他页面修改。请复制未保存的内容，刷新后核对。" };
+    }
     const wroteNotes =
       data.summaryMd !== existing.lesson.summaryMd ||
       data.homework !== existing.lesson.homework ||
@@ -158,64 +165,15 @@ export async function deleteLessonAction(lessonId: number): Promise<void> {
   redirect("/admin/lessons?deleted=1");
 }
 
-export async function copyWeekAction(fromStart: string, toStart: string): Promise<FormState> {
+export async function copyWeekAction(fromStart: string, toStart: string): Promise<ScheduleOutcome> {
   await requireAdmin();
-  if (!isDateString(fromStart) || !isDateString(toStart)) return { error: "日期不正确" };
-  const from = weekStart(fromStart);
-  const to = weekStart(toStart);
-  const offset = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
-  const db = getDb();
-  const source = db
-    .select()
-    .from(lessons)
-    .where(
-      and(
-        isNull(lessons.deletedAt),
-        ne(lessons.status, "cancelled"),
-        gte(lessons.date, from),
-        lte(lessons.date, addDays(from, 6)),
-      ),
-    )
-    .all();
-  if (source.length === 0) return { error: "那一周没有可以复制的课程" };
-
-  const target = db
-    .select({ subjectId: lessons.subjectId, date: lessons.date, startTime: lessons.startTime })
-    .from(lessons)
-    .where(and(isNull(lessons.deletedAt), gte(lessons.date, to), lte(lessons.date, addDays(to, 6))))
-    .all();
-  const taken = new Set(target.map((row) => `${row.subjectId}|${row.date}|${row.startTime}`));
-
-  let created = 0;
-  db.transaction((tx) => {
-    for (const lesson of source) {
-      const date = addDays(lesson.date, offset);
-      const key = `${lesson.subjectId}|${date}|${lesson.startTime}`;
-      if (taken.has(key)) continue;
-      tx.insert(lessons)
-        .values({
-          studentId: STUDENT_ID,
-          subjectId: lesson.subjectId,
-          date,
-          startTime: lesson.startTime,
-          endTime: lesson.endTime,
-          status: "planned",
-        })
-        .run();
-      taken.add(key);
-      created += 1;
-    }
-  });
-  logActivity({
-    action: "lesson.copyWeek",
-    entityType: "lesson",
-    entityId: to,
-    summary: `复制课表：${formatMonthDay(from)} 那周 → ${formatMonthDay(to)} 那周，新增 ${created} 节`,
-  });
-  refreshAll();
-  return created > 0
-    ? { ok: true, message: `已新增 ${created} 节课` }
-    : { ok: true, message: "目标周已经有这些课了，没有新增" };
+  const parsed = z.array(z.string().refine(isDateString)).length(2).safeParse([fromStart, toStart]);
+  if (!parsed.success) return { error: "日期不正确" };
+  const [from, to] = parsed.data.map(weekStart);
+  if (from === to) return { error: "请选择不同的两周" };
+  const result = copyScheduleWeek(from, to);
+  if ("created" in result && result.created) refreshAll();
+  return result;
 }
 
 /* ---------------- 资料册 ---------------- */

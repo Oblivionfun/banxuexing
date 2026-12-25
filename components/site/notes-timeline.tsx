@@ -21,7 +21,7 @@ export function NotesTimeline({
       {lessons.map((lesson, index) => {
         const assigned = splitItems(lesson.homework).length + splitItems(lesson.prep).length;
         return (
-          <li key={lesson.id} className="relative grid grid-cols-[4.5rem_1fr] gap-x-3">
+          <li key={lesson.id} className="relative grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3">
             <div className="relative pt-3.5 text-right">
               <span className="tabular block text-sm font-medium text-ink">{formatMonthDay(lesson.date)}</span>
               <span className="block text-xs text-ink-3">{weekdayName(lesson.date)}</span>
@@ -39,10 +39,12 @@ export function NotesTimeline({
               />
               <span className="flex flex-wrap items-center gap-2">
                 {showSubject ? <SubjectTag name={lesson.subject.name} hue={lesson.subject.hue} /> : null}
-                {lesson.topic ? <span className="font-medium text-ink">{lesson.topic}</span> : null}
+                <span className="line-clamp-2 font-medium text-ink wrap-anywhere">
+                  {lesson.topic || `${lesson.startTime}–${lesson.endTime} · ${lesson.summaryMd || assigned ? "课堂记录" : "纪要整理中"}`}
+                </span>
               </span>
               {lesson.summaryMd ? (
-                <span className="mt-1.5 line-clamp-3 block text-base leading-relaxed text-ink-2">
+                <span className="mt-1.5 line-clamp-3 wrap-anywhere text-base leading-relaxed text-ink-2">
                   {plainExcerpt(lesson.summaryMd, excerptLength)}
                 </span>
               ) : null}

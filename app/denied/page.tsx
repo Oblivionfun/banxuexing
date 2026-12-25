@@ -15,7 +15,7 @@ export default async function DeniedPage({ searchParams }: PageProps<"/denied">)
       <p className="mt-4 text-ink-2">
         {expired
           ? "链接可能已经更换。请在微信群里向工作人员要一个新的链接，点开后就能继续查看。"
-          : "学习档案只对家长和任课老师开放。请回到微信群，点开工作人员发的专属链接；点开一次后，这台手机之后可以直接访问。"}
+          : "请在当前浏览器中打开工作人员发送的原专属链接，再回到学习档案查看。微信和手机浏览器可能需要分别打开一次。"}
       </p>
       <p className="mt-8 border-t border-rule pt-5 text-sm text-ink-3">
         工作人员请前往{" "}

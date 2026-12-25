@@ -8,17 +8,17 @@ export function FileRows({ files }: { files: FileRow[] }) {
   return (
     <ul className="divide-y divide-rule border-y border-rule">
       {files.map((file) => (
-        <li key={file.id} className="py-3">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-paper">
+        <li id={`file-${file.id}`} key={file.id} className="py-3 target:bg-brand-tint focus-within:bg-brand-tint">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span className="hidden size-10 sm:flex shrink-0 items-center justify-center rounded-md bg-paper">
               {file.kind === "audio" ? (
                 <FileAudio className="size-5 text-ink-2" aria-hidden />
               ) : (
                 <FileText className="size-5 text-ink-2" aria-hidden />
               )}
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-ink">{file.originalName}</span>
+            <span className="min-w-0 basis-full sm:flex-1">
+              <span className="block wrap-anywhere text-ink">{file.originalName}</span>
               <span className="tabular block text-sm text-ink-3">
                 {fileKindLabel(file.kind)}，{formatBytes(file.size)}
               </span>
@@ -28,14 +28,14 @@ export function FileRows({ files }: { files: FileRow[] }) {
                 href={`/api/files/${file.id}`}
                 target="_blank"
                 rel="noreferrer"
-                className="hidden h-9 items-center rounded-md px-3 text-sm font-medium text-brand hover:bg-brand-tint sm:inline-flex"
+                className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-brand hover:bg-brand-tint"
               >
                 预览
               </a>
             ) : null}
             <a
               href={`/api/files/${file.id}?dl=1`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-rule-strong bg-surface px-3 text-sm font-medium text-ink hover:border-ink-3"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-rule-strong bg-surface px-3 text-sm font-medium text-ink hover:border-ink-3"
             >
               <Download className="size-4" />
               下载

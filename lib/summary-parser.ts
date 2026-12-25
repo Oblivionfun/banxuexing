@@ -67,3 +67,17 @@ export function parseTeacherSummary(raw: string): StructuredSummary {
     prep: sections.prep.join("\n"),
   };
 }
+
+/** 只建议显式标题里的要求，否定或存疑的原句留给教务核对。 */
+export function assignmentSuggestions(raw: string) {
+  return raw.split(/\r?\n/).flatMap(line => {
+    const clean = cleanLine(line.replace(/\*\*/g, "").replace(/^\s*#{1,6}\s*/, ""));
+    const heading = /^(布置作业|课后作业|作业布置|作业|下节课准备|下次课准备|下节准备)\s*[:：]\s*(.*)$/.exec(clean);
+    if (!heading) return [];
+    const field = heading[1].includes("准备") ? "prep" : "homework";
+    const value = heading[2].trim();
+    const none = /^(?:无|无作业|暂无|暂无作业|没有|没有作业|不布置(?:作业)?|无需准备)[。.!！]?$/.test(value);
+    const uncertain = !value || /^(?:无|暂|待|没有|不|未|无需|不用|见|具体|另行)|[?？]/.test(value);
+    return [{ field, original: clean, value, state: none ? "none" : uncertain ? "check" : "suggest" } as const];
+  });
+}

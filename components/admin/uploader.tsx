@@ -13,21 +13,18 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ACCEPT_ATTRIBUTE, MAX_UPLOAD_BYTES } from "@/lib/file-types";
 import { formatBytes } from "@/lib/labels";
+import { fileSizeError, summarizeUploads, type UploadStatus, type UploadSummary } from "@/lib/upload-queue";
 
 export type UploadTarget = { setId: number } | { lessonId: number };
-
-type Status = "queued" | "uploading" | "done" | "duplicate" | "error";
 
 type Item = {
   key: string;
   file: File;
-  status: Status;
+  status: UploadStatus;
   progress: number;
   error?: string;
   previewUrl?: string;
 };
-
-export type UploadSummary = { done: number; duplicate: number; failed: number };
 
 const CONCURRENCY = 3;
 const MAX_ATTEMPTS = 3;
@@ -58,7 +55,8 @@ function uploadOnce(
         /* 非 JSON 响应按状态码处理 */
       }
       if (xhr.status >= 200 && xhr.status < 300) {
-        resolve({ duplicate: Boolean(body.duplicate) });
+        if (typeof body?.duplicate !== "boolean") reject(new RetryableError("未收到上传结果"));
+        else resolve({ duplicate: body.duplicate });
         return;
       }
       const message = body.error ?? `上传失败（${xhr.status}）`;
@@ -105,12 +103,16 @@ function filesFromDrop(transfer: DataTransfer): { files: File[]; folders: number
 export function Uploader({
   resolveTarget,
   onFinished,
+  onRunningChange,
+  onEmpty,
   startLabel = "开始上传",
   disabledReason,
   compact = false,
 }: {
   resolveTarget: () => Promise<UploadTarget | null>;
   onFinished?: (summary: UploadSummary) => void;
+  onRunningChange?: (running: boolean) => void;
+  onEmpty?: () => void;
   startLabel?: string;
   disabledReason?: string;
   compact?: boolean;
@@ -166,19 +168,14 @@ export function Uploader({
     const incoming = Array.from(list);
     if (incoming.length === 0) return;
     const next: Item[] = incoming.map((file) => {
-      const tooLarge = file.size > MAX_UPLOAD_BYTES;
-      const empty = file.size === 0;
+      const error = fileSizeError(file.size);
       return {
         key: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2)}`,
         file,
-        status: tooLarge || empty ? "error" : "queued",
+        status: error ? "invalid" : "queued",
         progress: 0,
-        error: tooLarge
-          ? `超过 ${MAX_UPLOAD_BYTES / 1024 / 1024} MB 上限`
-          : empty
-            ? "空文件不能上传"
-            : undefined,
-        previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
+        error,
+        previewUrl: !error && file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
       };
     });
     setItems((current) => [...current, ...next]);
@@ -225,14 +222,16 @@ export function Uploader({
   };
 
   const remove = (key: string) => {
-    setItems((current) => {
-      const found = current.find((item) => item.key === key);
-      if (found?.previewUrl) URL.revokeObjectURL(found.previewUrl);
-      return current.filter((item) => item.key !== key);
-    });
+    const found = items.find((item) => item.key === key);
+    if (found?.previewUrl) URL.revokeObjectURL(found.previewUrl);
+    const remaining = items.filter((item) => item.key !== key);
+    setItems(remaining);
+    if (remaining.length === 0) onEmpty?.();
+    const summary = summarizeUploads(remaining.map((item) => item.status));
+    if (summary.complete) onFinished?.(summary);
   };
 
-  const uploadItem = async (item: Item, target: UploadTarget) => {
+  const uploadItem = async (item: Item, target: UploadTarget): Promise<UploadStatus> => {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       patch(item.key, { status: "uploading", progress: 0, error: undefined });
       try {
@@ -248,44 +247,39 @@ export function Uploader({
           await sleep(attempt * 2000);
           continue;
         }
-        patch(item.key, { status: "error", error: message });
-        return "error";
+        const status = error instanceof RetryableError ? "retryable" : "invalid";
+        patch(item.key, { status, error: message });
+        return status;
       }
     }
-    return "error";
+    return "retryable";
   };
 
   const start = async (onlyFailed = false) => {
-    const pending = itemsRef.current.filter((item) =>
-      onlyFailed
-        ? item.status === "error" && item.file.size <= MAX_UPLOAD_BYTES
-        : item.status === "queued",
-    );
-    if (pending.length === 0) return;
+    const queue = items.filter((item) => item.status === (onlyFailed ? "retryable" : "queued"));
+    if (running || disabledReason || queue.length === 0) return;
     setRunning(true);
+    onRunningChange?.(true);
     try {
       const target = await resolveTarget();
       if (!target) return;
-      const summary: UploadSummary = { done: 0, duplicate: 0, failed: 0 };
-      const queue = [...pending];
+      const outcomes = new Map(items.map((item) => [item.key, item.status]));
       const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {
-          const outcome = await uploadItem(next, target);
-          if (outcome === "done") summary.done += 1;
-          else if (outcome === "duplicate") summary.duplicate += 1;
-          else summary.failed += 1;
+          outcomes.set(next.key, await uploadItem(next, target));
         }
       });
       await Promise.all(workers);
-      onFinished?.(summary);
+      onFinished?.(summarizeUploads(outcomes.values()));
+    } catch {
+      toast.error("暂时无法开始上传，文件已保留，请检查网络后重试");
     } finally {
+      onRunningChange?.(false);
       setRunning(false);
     }
   };
 
-  const queued = items.filter((item) => item.status === "queued").length;
-  const failed = items.filter((item) => item.status === "error").length;
-  const finished = items.filter((item) => item.status === "done" || item.status === "duplicate").length;
+  const { queued, retryable, invalid, done, duplicate, complete } = summarizeUploads(items.map((item) => item.status));
 
   return (
     <div
@@ -300,7 +294,7 @@ export function Uploader({
         type="file"
         multiple
         accept={ACCEPT_ATTRIBUTE}
-        className="sr-only"
+        className="peer sr-only"
         id="uploader-input"
         onChange={(event) => addFiles(event.target.files)}
         disabled={running}
@@ -308,7 +302,7 @@ export function Uploader({
       <label
         htmlFor="uploader-input"
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-rule-strong bg-surface px-4 text-center transition-colors duration-150 hover:border-brand hover:bg-brand-tint/40",
+          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-rule-strong bg-surface px-4 text-center transition-colors duration-150 hover:border-brand hover:bg-brand-tint/40 peer-focus-visible:ring-2 peer-focus-visible:ring-brand",
           compact ? "py-6" : "py-10",
           dragging && "border-solid border-brand bg-brand-tint/60",
           running && "pointer-events-none opacity-60",
@@ -321,7 +315,7 @@ export function Uploader({
         <span className="text-sm text-ink-3">
           {dragging
             ? "可以一次拖入多个文件"
-            : "也可以直接把文件拖到这里；手机上可以直接拍照。单个文件不超过 100 MB"}
+            : `支持拖放或手机拍照，单个文件不超过 ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`}
         </span>
       </label>
 
@@ -338,8 +332,8 @@ export function Uploader({
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[0.9375rem] text-ink">{item.file.name}</p>
-                <div className="mt-1 flex items-center gap-2 text-sm">
+                <p className="truncate text-base text-ink" title={item.file.name}>{item.file.name}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <span className="tabular text-ink-3">{formatBytes(item.file.size)}</span>
                   <StatusText item={item} />
                 </div>
@@ -352,11 +346,11 @@ export function Uploader({
                   </div>
                 ) : null}
               </div>
-              {item.status === "queued" || (item.status === "error" && !running) ? (
+              {!running && (item.status === "queued" || item.status === "retryable" || item.status === "invalid") ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   onClick={() => remove(item.key)}
                   aria-label={`移除 ${item.file.name}`}
                 >
@@ -370,26 +364,31 @@ export function Uploader({
 
       {items.length > 0 ? (
         <div className="flex flex-wrap items-center gap-3">
-          {queued > 0 ? (
+          {queued > 0 || running ? (
             <Button type="button" onClick={() => start(false)} disabled={running || Boolean(disabledReason)}>
               {running ? <Loader2 className="animate-spin" /> : null}
               {running ? "正在上传…" : `${startLabel}（${queued} 个）`}
             </Button>
           ) : null}
-          {failed > 0 && !running ? (
-            <Button type="button" variant="outline" onClick={() => start(true)}>
+          {retryable > 0 && !running ? (
+            <Button type="button" variant="outline" onClick={() => start(true)} disabled={Boolean(disabledReason)}>
               <RotateCw />
-              重试失败的 {failed} 个
+              重试失败的 {retryable} 个
             </Button>
           ) : null}
-          {disabledReason && queued > 0 ? <p className="text-sm text-warning">{disabledReason}</p> : null}
-          {running ? <p className="text-sm text-ink-3">上传完成前请不要关闭页面</p> : null}
-          {!running && finished > 0 && queued === 0 && failed === 0 ? (
-            <p className="flex items-center gap-1.5 text-sm text-success">
-              <CheckCircle2 className="size-4" />
-              全部 {finished} 个已上传
-            </p>
-          ) : null}
+          {disabledReason && queued + retryable > 0 ? <p className="text-sm text-warning">{disabledReason}</p> : null}
+          <div role="status" className="w-full space-y-1 text-sm">
+            {running ? <p className="text-ink-2">正在上传，请保持页面打开</p> : <>
+              {done + duplicate > 0 && (
+                <p className={cn("flex items-center gap-1.5", complete ? "text-success" : "text-ink-2")}>
+                  {complete && <CheckCircle2 className="size-4" aria-hidden />}
+                  已上传 {done} 个{duplicate ? `，已跳过 ${duplicate} 个重复文件` : ""}
+                </p>
+              )}
+              {retryable > 0 && <p className="text-warning">{retryable} 个文件上传失败，可以重试。</p>}
+              {invalid > 0 && <p className="text-warning">{invalid} 个文件无法上传，请移除后重新选择。</p>}
+            </>}
+          </div>
         </div>
       ) : null}
     </div>
@@ -410,7 +409,8 @@ function StatusText({ item }: { item: Item }) {
       return <span className="text-success">已上传</span>;
     case "duplicate":
       return <span className="text-ink-3">已存在，跳过</span>;
-    case "error":
+    case "invalid":
+    case "retryable":
       return (
         <span className="flex items-center gap-1 text-danger">
           <AlertCircle className="size-3.5" aria-hidden />

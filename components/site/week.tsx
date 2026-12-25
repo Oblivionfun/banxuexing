@@ -20,7 +20,7 @@ export function WeekStrip({
   hrefFor: (day: string) => string;
 }) {
   return (
-    <ol className="grid grid-cols-7 gap-1" aria-label="选择日期">
+    <ol className="-mx-3 grid grid-cols-[repeat(7,minmax(2.75rem,1fr))] overflow-x-auto sm:mx-0 sm:gap-1" aria-label="选择日期">
       {days.map((day) => {
         const ofDay = lessons.filter((lesson) => lesson.date === day && lesson.status !== "cancelled");
         const isToday = day === today;
@@ -31,9 +31,10 @@ export function WeekStrip({
             <Link
               href={hrefFor(day)}
               scroll={false}
+              replace
               aria-current={isSelected ? "date" : undefined}
               aria-label={`${formatDateWithWeekday(day)}，${ofDay.length} 节课`}
-              className="flex min-h-11 min-w-11 flex-col items-center gap-1 rounded-lg py-1.5 transition-colors duration-150 hover:bg-paper"
+              className="flex min-h-11 min-w-0 flex-col items-center gap-1 rounded-lg py-1.5 transition-colors duration-150 hover:bg-paper"
             >
               <span className={cn("text-xs", isToday ? "font-medium text-brand" : "text-ink-3")}>
                 {weekdayShort(day)}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ActionButton, SubmitButton } from "@/components/admin/buttons";
 import { Field } from "@/components/admin/field";
@@ -37,7 +37,8 @@ export function StudentForm({ initial }: { initial: { name: string; grade: strin
 }
 
 export function WebhookForm({ initial }: { initial: string }) {
-  const [state, action] = useActionState<FormState, FormData>(saveWebhookAction, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(saveWebhookAction, {});
+  const [address, setAddress] = useState(initial);
   useToastOnSave(state);
   return (
     <form action={action} className="space-y-4">
@@ -52,15 +53,23 @@ export function WebhookForm({ initial }: { initial: string }) {
           name="webhook"
           type="url"
           inputMode="url"
-          defaultValue={initial}
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
           placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…"
           className="field font-[ui-monospace,monospace] text-sm"
         />
       </Field>
       <div className="flex flex-wrap gap-2">
         <SubmitButton size="sm">保存</SubmitButton>
-        {initial ? (
-          <ActionButton action={testWebhookAction} variant="outline">
+        {initial && (pending || address.trim() !== initial) ? (
+          <p className="self-center text-sm text-ink-2">请先保存地址，再测试发送。</p>
+        ) : initial ? (
+          <ActionButton action={() => testWebhookAction({ confirm: true, expected: initial })} variant="outline"
+            confirm={{
+              title: "向企业微信群发送测试消息？",
+              description: "已保存的群机器人将发送一条连接测试消息，群成员可通过消息中的链接查看学习档案。",
+              confirmText: "确认发送",
+            }}>
             发一条测试消息
           </ActionButton>
         ) : null}

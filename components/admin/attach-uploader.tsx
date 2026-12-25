@@ -12,8 +12,8 @@ export function AttachUploader({ target, startLabel }: { target: UploadTarget; s
       startLabel={startLabel}
       resolveTarget={async () => target}
       onFinished={(summary) => {
-        if (summary.failed > 0) toast.error(`${summary.failed} 个文件没有传上去，可以点"重试"`);
-        else toast.success(`已上传 ${summary.done} 个文件`);
+        if (summary.failed) toast.error(`还有 ${summary.failed} 个文件未上传，请检查列表`);
+        else if (summary.complete) toast.success(`已上传 ${summary.done} 个文件${summary.duplicate ? `，跳过 ${summary.duplicate} 个重复文件` : ""}`);
         router.refresh();
       }}
     />

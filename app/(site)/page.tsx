@@ -1,190 +1,178 @@
-import { ReviewList } from "@/components/site/review-list";
-import { OverviewBanner } from "@/components/site/overview-banner";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronRight, FileText, FolderOpen } from "lucide-react";
+import { ReviewList } from "@/components/site/review-list";
 import { SubjectTag } from "@/components/subject-mark";
 import { LessonBlock } from "@/components/site/lesson-block";
 import { NotesTimeline } from "@/components/site/notes-timeline";
 import { AssignmentList, RedPenHeading } from "@/components/site/red-pen";
-import { SubjectList } from "@/components/site/subject-list";
-import { WeekGrid, WeekStrip } from "@/components/site/week";
+import { WeekStrip } from "@/components/site/week";
+import { Button } from "@/components/ui/button";
+import { hasPlan, lessonPhase, readingFocus } from "@/lib/lesson";
+import { materialCategoryLabel } from "@/lib/labels";
+import { plainExcerpt } from "@/lib/text";
 import {
-  getStudent,
-  listLessonsBetween,
-  listRecentAssignments,
-  listRecentNotes,
-  listSubjectsWithStats,
-  listUpcomingPlanPrep,
-  type SubjectWithStats,
+  getStudent, listLessonsBetween, listMaterialSets, listRecentAssignments, listRecentNotes,
+  listUpcomingPlanPrep, nextPlannedLesson, type LessonWithSubject,
 } from "@/lib/queries";
 import {
-  addDays,
-  formatMonthDay,
-  formatRelativeDate,
-  formatWeekRange,
-  isDateString,
-  todayKey,
-  weekDays,
-  weekStart,
+  addDays, formatDateWithWeekday, formatMonthDay, formatRelativeDate, formatTimeRange, formatWeekRange,
+  nowTimeKey, todayKey, weekDays, weekStart,
 } from "@/lib/time";
 
-export default async function HomePage({ searchParams }: PageProps<"/">) {
-  const params = await searchParams;
-  const today = todayKey();
-  const start = weekStart(today);
-  const days = weekDays(start);
-  const selected =
-    isDateString(params.d as string) && days.includes(params.d as string) ? (params.d as string) : today;
+const more = "inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand hover:underline";
 
-  const student = getStudent();
-  const lessons = listLessonsBetween(start, addDays(start, 6));
-  const dayLessons = lessons.filter((lesson) => lesson.date === selected);
-  const assignments = listRecentAssignments(today);
-  const upcomingPrep = listUpcomingPlanPrep(today);
-  const notes = listRecentNotes(4);
-  const subjects = listSubjectsWithStats(today);
-  const weekCount = lessons.filter((lesson) => lesson.status !== "cancelled").length;
-  const doneCount = lessons.filter((lesson) => lesson.status === "done").length;
-
-  return (
-    <>
-      <OverviewBanner title={student.name + "的学习档案"}>
-        <p className="tabular">{student.grade && student.grade + " · "}本周 {weekCount} 节课，已上 {doneCount} 节</p>
-        {student.intro && <p className="mt-1 wrap-anywhere">{student.intro}</p>}
-      </OverviewBanner>
-      <Link className="mb-4 inline-flex min-h-11 items-center font-medium text-brand" href="/materials/review">21 天学习回顾与全年方案 <ChevronRight className="size-4" /></Link>
-      <ReviewList home />
-
-      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[auto_1fr] xl:gap-y-12">
-        <section aria-labelledby="week-heading" className="xl:col-start-1 xl:row-start-1">
-          <div className="mb-3 flex items-baseline gap-3">
-            <h2 id="week-heading" className="text-lg font-semibold text-ink">
-              本周课程
-            </h2>
-            <span className="tabular text-sm text-ink-3">{formatWeekRange(start)}</span>
-            <Link
-              href="/schedule"
-              className="ml-auto inline-flex items-center text-sm font-medium text-brand hover:underline"
-            >
-              完整课表
-              <ChevronRight className="size-4" />
-            </Link>
-          </div>
-
-          <div className="lg:hidden">
-            <div className="-mx-4 border-y border-rule bg-surface px-2 py-1.5 sm:mx-0 sm:rounded-lg sm:border">
-              <WeekStrip
-                days={days}
-                today={today}
-                selected={selected}
-                lessons={lessons}
-                hrefFor={(day) => (day === today ? "/" : `/?d=${day}`)}
-              />
-            </div>
-            <h3 className="mt-5 mb-2.5 text-[0.9375rem] font-medium text-ink-2">
-              {formatRelativeDate(selected, today)}
-              {dayLessons.length > 0 ? `，${dayLessons.length} 节课` : ""}
-            </h3>
-            {dayLessons.length === 0 ? (
-              <p className="rounded-md border border-dashed border-rule-strong px-4 py-5 text-ink-3">
-                这天没有课。点上面的日期看看其他天。
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {dayLessons.map((lesson) => (
-                  <LessonBlock key={lesson.id} lesson={lesson} />
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="hidden lg:block">
-            <WeekGrid days={days} today={today} lessons={lessons} />
-          </div>
-        </section>
-
-        <aside className="grid content-start gap-10 lg:grid-cols-2 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:grid-cols-1">
-          <section aria-labelledby="assign-heading">
-            <div id="assign-heading">
-              <RedPenHeading>老师最近布置</RedPenHeading>
-            </div>
-            {assignments.length === 0 && upcomingPrep.length === 0 ? (
-              <p className="mt-4 text-ink-3">最近两周老师还没有布置作业或课前准备。</p>
-            ) : (
-              <div className="mt-4 divide-y divide-rule rounded-lg border border-rule bg-surface">
-                {upcomingPrep.map((lesson) => (
-                  <article key={`prep-${lesson.id}`} className="px-4 pt-3 pb-2">
-                    <Link
-                      href={`/lessons/${lesson.id}`}
-                      className="flex items-center gap-2 text-sm text-ink-3 hover:text-ink"
-                    >
-                      <SubjectTag name={lesson.subject.name} hue={lesson.subject.hue} />
-                      <span className="tabular">{formatRelativeDate(lesson.date, today)}上课前</span>
-                      <ChevronRight className="ml-auto size-4" />
-                    </Link>
-                    <AssignmentList beforeClass={lesson.planPrep} className="mt-1" />
-                  </article>
-                ))}
-                {assignments.map((lesson) => (
-                  <article key={lesson.id} className="px-4 pt-3 pb-2">
-                    <Link
-                      href={`/lessons/${lesson.id}`}
-                      className="flex items-center gap-2 text-sm text-ink-3 hover:text-ink"
-                    >
-                      <SubjectTag name={lesson.subject.name} hue={lesson.subject.hue} />
-                      <span className="tabular">{formatMonthDay(lesson.date)}布置</span>
-                      <ChevronRight className="ml-auto size-4" />
-                    </Link>
-                    <AssignmentList homework={lesson.homework} prep={lesson.prep} className="mt-1" />
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* 手机上科目排在纪要前面；宽屏时科目在左栏 */}
-          <SubjectsSection subjects={subjects} idSuffix="narrow" className="lg:hidden" />
-
-          <section aria-labelledby="notes-heading">
-            <h2 id="notes-heading" className="text-lg font-semibold text-ink">
-              最近课程纪要
-            </h2>
-            {notes.length === 0 ? (
-              <p className="mt-3 text-ink-3">上完课后，老师的总结会出现在这里。</p>
-            ) : (
-              <div className="mt-2">
-                <NotesTimeline lessons={notes} excerptLength={60} />
-              </div>
-            )}
-          </section>
-        </aside>
-
-        <SubjectsSection
-          subjects={subjects}
-          idSuffix="wide"
-          className="hidden lg:block xl:col-start-1 xl:row-start-2 xl:self-start"
-        />
+function FocusLesson({ lesson, today, now }: { lesson: LessonWithSubject; today: string; now: string }) {
+  const past = lesson.status === "done";
+  const current = lessonPhase(lesson, today, now) === "ongoing";
+  const excerpt = past ? lesson.summaryMd || lesson.homework || lesson.prep : lesson.planMd;
+  const action = past ? "回看这节课" : hasPlan(lesson) ? "查看课前计划" : "查看课程详情";
+  return <section aria-labelledby="focus-title">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-2">
+      <span className="font-semibold text-brand">{past ? "最近一课" : current ? "上课时间" : "下一节课"}</span>
+      <span>{past ? formatDateWithWeekday(lesson.date) : formatRelativeDate(lesson.date, today)}</span>
+      {lesson.subject.teacherName && <span>{lesson.subject.teacherName}</span>}
+    </div>
+    <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+      {!past && <p className="tabular shrink-0 text-2xl font-semibold tracking-tight sm:border-r sm:border-rule-strong sm:pr-5 xl:text-3xl">
+        {formatTimeRange(lesson.startTime, lesson.endTime)}
+      </p>}
+      <div className="min-w-0">
+        <SubjectTag name={lesson.subject.name} hue={lesson.subject.hue} />
+        <h2 id="focus-title" className="mt-2 line-clamp-2 text-xl font-semibold text-ink wrap-anywhere sm:text-2xl">
+          {lesson.topic || lesson.subject.name + (past ? "课堂纪要" : "课")}
+        </h2>
       </div>
-    </>
-  );
+    </div>
+    {!past && lesson.planPrep && <div className="mt-5 border-t border-rule pt-4">
+      <RedPenHeading>课前准备</RedPenHeading>
+      <p className="notebook mt-3 line-clamp-3 leading-8 whitespace-pre-line wrap-anywhere">{lesson.planPrep}</p>
+    </div>}
+    {excerpt && <p className="mt-4 line-clamp-3 max-w-[34em] text-base leading-relaxed text-ink-2 wrap-anywhere">
+      {plainExcerpt(excerpt, 160)}
+    </p>}
+    <Button asChild className="mt-5 w-full sm:w-auto">
+      <Link href={`/lessons/${lesson.id}`}>{action}<ArrowRight aria-hidden /></Link>
+    </Button>
+  </section>;
 }
 
-function SubjectsSection({
-  subjects,
-  idSuffix,
-  className,
-}: {
-  subjects: SubjectWithStats[];
-  idSuffix: string;
-  className?: string;
-}) {
-  const headingId = `subjects-heading-${idSuffix}`;
-  return (
-    <section aria-labelledby={headingId} className={className}>
-      <h2 id={headingId} className="text-lg font-semibold text-ink">
-        科目
-      </h2>
-      <SubjectList subjects={subjects} className="mt-3" />
-    </section>
-  );
+export default async function HomePage({ searchParams }: PageProps<"/">) {
+  const { d } = await searchParams;
+  const stamp = new Date();
+  const today = todayKey(stamp);
+  const now = nowTimeKey(stamp);
+  const start = weekStart(today);
+  const days = weekDays(start);
+  const selected = typeof d === "string" && days.includes(d) ? d : today;
+  const student = getStudent();
+  const lessons = listLessonsBetween(start, addDays(start, 6));
+  const dayLessons = lessons.filter(row => row.date === selected);
+  const weekCount = lessons.filter(row => row.status !== "cancelled").length;
+  const notes = listRecentNotes(today, 6);
+  const next = nextPlannedLesson(today, now);
+  const focus = readingFocus(next, notes[0], today);
+  const previous = focus?.status === "planned" ? listRecentNotes(today, 1, focus.subjectId)[0] : undefined;
+  const recent = notes.filter(row => row.id !== focus?.id && row.id !== previous?.id).slice(0, 4);
+  const assignments = listRecentAssignments(today);
+  const prep = listUpcomingPlanPrep(today, now).filter(row => row.id !== focus?.id);
+  const sets = listMaterialSets().filter(set => set.fileCount);
+  const sameSubject = sets.filter(set => set.subjectId === focus?.subjectId);
+  const related = (sameSubject.length ? sameSubject : sets).slice(0, 3);
+  const hasTasks = Boolean(prep.length || assignments.length || (focus?.status === "planned" && focus.planPrep));
+
+  return <>
+    <header className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+        <p className="tabular col-span-2 text-sm font-medium text-ink-2 wrap-anywhere">
+          {formatDateWithWeekday(today)}　·　{student.grade && student.grade + " · "}{student.name}的学习档案
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">
+          今天<span className="sr-only"> · {student.name}的学习档案</span>
+        </h1>
+      <Link className={more + " shrink-0"} href="/materials/review">学习回顾与方案<ChevronRight className="size-4" /></Link>
+    </header>
+
+    <div className="grid overflow-clip rounded-xl border border-rule-strong bg-surface lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div role={hasTasks ? "region" : undefined} aria-label={hasTasks ? "老师最近布置" : undefined}
+        className="min-w-0 px-5 py-6 sm:p-8 lg:p-9">
+        {!lessons.length && <div className="-mt-3 mb-5 flex flex-wrap items-center justify-between gap-x-1 border-b border-rule pb-1">
+          <h2 className="sr-only">本周课程</h2>
+          <p className="text-sm text-ink-2">本周暂无排课 <span className="hidden min-[360px]:inline">· {formatWeekRange(start)}</span></p>
+          <Link className={more} href="/schedule">完整课表<ChevronRight className="size-4" /></Link>
+        </div>}
+        {focus ? <FocusLesson lesson={focus} today={today} now={now} /> : <section>
+          <h2 className="text-xl font-semibold">还没有可回看的纪要</h2>
+          <p className="mt-2 text-ink-2">可以先查看课表和资料。课程纪要更新后，会显示在这里。</p>
+          <Button asChild className="mt-5"><Link href="/materials"><FolderOpen />查看学习资料</Link></Button>
+        </section>}
+        {next && next !== focus && <Link href={`/lessons/${next.id}`} className="mt-4 flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-brand">
+          下一节　{formatRelativeDate(next.date, today)} {next.startTime}　{next.subject.name}<ChevronRight className="size-4" />
+        </Link>}
+        {previous &&
+          <Link className="mt-6 block border-t border-rule pt-5" href={`/lessons/${previous.id}`}>
+            <span className="flex items-center gap-3 font-semibold"><BookOpen className="size-4 text-brand" />上次课的要点
+              <span className="text-sm font-normal text-ink-2">{formatMonthDay(previous.date)}</span>
+              <ChevronRight className="ml-auto size-4" /></span>
+            <span className="mt-2 line-clamp-2 text-ink-2 wrap-anywhere">{plainExcerpt(previous.summaryMd || previous.topic || previous.homework || previous.prep, 110)}</span>
+          </Link>}
+        {!!(assignments.length || prep.length) && <section className="mt-6 border-t border-rule pt-5">
+          <RedPenHeading>老师最近布置</RedPenHeading>
+          {[...prep, ...assignments].map(row => <article key={row.id} className="mt-3">
+            <Link href={`/lessons/${row.id}`} className="flex min-h-11 items-center gap-2 text-sm text-ink-2">
+              <SubjectTag name={row.subject.name} hue={row.subject.hue} />
+              {row.status === "planned" ? formatRelativeDate(row.date, today) + "上课前" : formatMonthDay(row.date) + "布置"}
+              <ChevronRight className="ml-auto size-4" />
+            </Link>
+            {row.status === "planned" ? <AssignmentList beforeClass={row.planPrep} /> :
+              <AssignmentList homework={row.homework} prep={row.prep} />}
+          </article>)}
+        </section>}
+      </div>
+
+      <aside className="min-w-0 border-t border-rule bg-paper/70 px-4 py-4 sm:px-6 lg:border-t-0 lg:border-l">
+        {!!lessons.length && <>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">本周课程</h2>
+          <Link className={more} href="/schedule">完整课表<ChevronRight className="size-4" /></Link>
+        </div>
+        {!!weekCount && <p className="mb-2 text-sm text-ink-2">{formatWeekRange(start)}　·　共 {weekCount} 节</p>}
+          <WeekStrip days={days} today={today} selected={selected} lessons={lessons} hrefFor={day => "/?d=" + day} />
+          <div key={selected} className="reading-enter mt-2 space-y-2" aria-live="polite">
+            {dayLessons.length ? dayLessons.map(row => <LessonBlock key={row.id} lesson={row} />) :
+              <p className="py-2 text-sm text-ink-2">{formatRelativeDate(selected, today)}没有排课。</p>}
+          </div>
+        </>}
+        {!!related.length && <section className={lessons.length ? "mt-3 border-t border-rule pt-3" : ""}>
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">{sameSubject.length ? focus?.subject.name + "资料" : "最近资料"}</h2>
+            <Link href={sameSubject.length ? "/materials?subject=" + focus?.subjectId : "/materials"} className={more}>全部资料<ChevronRight className="size-4" /></Link>
+          </div>
+          {related.map(set => <Link key={set.id} className="group flex min-h-11 items-center gap-3 py-2" href={`/materials/${set.id}`}>
+            <FileText className="size-5 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1"><span className="line-clamp-2 font-medium wrap-anywhere group-hover:text-brand">{set.title}</span>
+              <span className="text-sm text-ink-2">{set.subject.name} · {materialCategoryLabel(set.category)} · {set.fileCount} 个文件</span></span>
+            <ChevronRight className="size-4 shrink-0 text-ink-3" />
+          </Link>)}
+        </section>}
+        <Link href="/assignments" className="mt-4 flex min-h-12 items-center justify-between border-t border-rule font-medium text-brand">
+          历次作业与准备<ChevronRight className="size-4" />
+        </Link>
+      </aside>
+    </div>
+
+    <div className="mt-7 grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <section>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">最近课程纪要</h2>
+          <Link href="/subjects" className={more}>按科目查看<ChevronRight className="size-4" /></Link>
+        </div>
+        {recent.length ? <NotesTimeline lessons={recent} /> : <p className="mt-2 text-ink-2">{focus?.status === "done" ? "暂无更早的纪要。" : "上完课后，可以在这里回看老师的反馈。"}</p>}
+      </section>
+      <div>
+        <ReviewList home />
+        {student.intro && <section className="mt-4 border-t border-rule pt-4">
+          <h2 className="font-semibold">学习档案</h2><p className="mt-2 text-ink-2 wrap-anywhere">{student.intro}</p>
+        </section>}
+      </div>
+    </div>
+  </>;
 }

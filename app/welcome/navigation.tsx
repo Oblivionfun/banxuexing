@@ -8,23 +8,21 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Button } from "@/components/ui/button";
 
 const sections = [
-  { id: "tools", title: "AI 学习工具" },
   { id: "course", title: "课堂体验" },
+  { id: "tools", title: "互动练习" },
   { id: "visit", title: "机构合作" },
 ];
 
 export function WelcomeNav({ canView }: { canView: boolean }) {
   const [active, setActive] = useState("top");
   useEffect(() => {
-    const tools = document.getElementById("tools")!;
-    const course = document.getElementById("course")!;
-    const visit = document.getElementById("visit")!;
+    const targets = sections.map(({ id }) => document.getElementById(id)).reverse();
+    const header = document.querySelector(".welcome header");
     function update() {
       const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-      if (atEnd || visit.getBoundingClientRect().top <= 100) setActive("visit");
-      else if (course.getBoundingClientRect().top <= 100) setActive("course");
-      else if (tools.getBoundingClientRect().top <= 100) setActive("tools");
-      else setActive("top");
+      const top = (header?.getBoundingClientRect().bottom ?? 0) + 12;
+      const current = targets.find(target => target && target.getBoundingClientRect().top <= top);
+      setActive(atEnd ? "visit" : current?.id ?? "top");
     }
     update();
     window.addEventListener("scroll", update, { passive: true });
@@ -37,22 +35,22 @@ export function WelcomeNav({ canView }: { canView: boolean }) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-      <nav className="site-width flex h-16 items-center justify-between gap-3 md:h-20" aria-label="官网导航">
+      <nav className="site-width flex flex-wrap items-center justify-between gap-x-3 pt-2 md:h-20 md:flex-nowrap md:pt-0" aria-label="官网导航">
         <Wordmark href="#top" onLight />
-        <div className="hidden gap-8 md:flex lg:gap-11">
+        <div className="order-last flex w-full justify-between text-sm md:order-none md:w-auto md:gap-6 md:text-base lg:gap-11">
           {sections.map(({ id, title }) => (
             <a key={id} href={"#" + id} aria-current={active === id ? "location" : undefined}
-              className="nav-section flex min-h-11 items-center text-ink-2 hover:text-brand aria-current:font-semibold aria-current:text-brand">
+              className="nav-section flex min-h-11 items-center text-ink-2 hover:text-brand aria-[current=location]:font-semibold aria-[current=location]:text-brand">
               {title}
             </a>
           ))}
         </div>
-        <div className="flex items-center gap-3 whitespace-nowrap text-sm sm:gap-6 sm:text-base">
+        <div className="flex items-center gap-3 whitespace-nowrap text-sm sm:gap-5 sm:text-base">
           {canView ? (
-            <Link href="/" className="py-3 text-brand">学习档案</Link>
+            <Link href="/" className="inline-flex min-h-11 items-center font-semibold text-brand">学习档案</Link>
           ) : (
             <Dialog>
-              <DialogTrigger className="min-h-11 font-medium text-ink-2 hover:text-brand">学习档案</DialogTrigger>
+              <DialogTrigger className="min-h-11 font-medium text-brand hover:text-brand-hover">学习档案</DialogTrigger>
               <DialogContent className="bg-surface p-6">
                 <BookOpenText className="size-7 text-brand" aria-hidden />
                 <DialogTitle className="text-xl">如何打开学习档案？</DialogTitle>
@@ -63,9 +61,9 @@ export function WelcomeNav({ canView }: { canView: boolean }) {
               </DialogContent>
             </Dialog>
           )}
-          <Button asChild className="gap-1 px-3 text-sm sm:gap-2 sm:px-4 sm:text-base">
-            <Link href="/admin">教务工作台 <ArrowUpRight /></Link>
-          </Button>
+          <Link href="/admin" className="inline-flex min-h-11 items-center gap-1 text-ink-2 hover:text-brand">
+            教务工作台 <ArrowUpRight className="size-4" aria-hidden />
+          </Link>
         </div>
       </nav>
     </header>

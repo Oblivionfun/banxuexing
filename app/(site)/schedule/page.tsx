@@ -32,7 +32,7 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
     <>
       <header className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-2xl font-semibold text-ink">课表</h1>
-        <div className="flex items-center gap-1 sm:ml-auto">
+        <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
           <Button asChild variant="ghost" size="icon-sm" aria-label="上一周">
             <Link href={`/schedule?w=${addDays(start, -7)}`}>
               <ChevronLeft />
@@ -52,15 +52,15 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
         </div>
       </header>
       <p className="mb-5 text-ink-2">
-        {active.length === 0 ? "这一周还没有排课。" : `这一周共 ${active.length} 节课。点一节课可以看纪要。`}
+        {lessons.length === 0 ? "这一周还没有排课。" : active.length === 0 ? "这一周的课程均已取消。" : `这一周共 ${active.length} 节课。点一节课可以看纪要。`}
       </p>
 
-      <div className="hidden lg:block">
+      <div key={start + "-desktop"} className="reading-enter hidden lg:block">
         <WeekGrid days={days} today={today} lessons={lessons} />
       </div>
 
-      <div className="space-y-6 lg:hidden">
-        {days.map((day) => {
+      <div key={start} className="reading-enter space-y-6 lg:hidden">
+        {days.filter(day => lessons.some(row => row.date === day)).map((day) => {
           const ofDay = lessons.filter((lesson) => lesson.date === day);
           return (
             <section key={day} aria-label={formatRelativeDate(day, today)}>
@@ -72,15 +72,11 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
               >
                 {formatRelativeDate(day, today)}
               </h2>
-              {ofDay.length === 0 ? (
-                <p className="border-t border-rule pt-2 text-sm text-ink-3">无课</p>
-              ) : (
-                <div className="space-y-2">
+              <div className="space-y-2">
                   {ofDay.map((lesson) => (
                     <LessonBlock key={lesson.id} lesson={lesson} />
                   ))}
-                </div>
-              )}
+              </div>
             </section>
           );
         })}

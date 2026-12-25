@@ -4,21 +4,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { motion, equation, equations, type labOptions } from "@/lib/lab";
 
-function Attempt({ label, answer, unit }: { label: string; answer: number; unit: string }) {
-  const [value, setValue] = useState("");
-  const [checked, check] = useState(false);
-  return <form onSubmit={e => { e.preventDefault(); check(true); }}>
-    <label className="block font-medium" htmlFor="guess">{label}</label>
-    <div className="mt-3 flex items-center gap-3">
-      <input id="guess" type="number" step="any" required value={value} className="field min-w-0"
-        onChange={e => { setValue(e.target.value); check(false); }} />
-      {unit}<Button>核对答案</Button>
-    </div>
-    {checked && <p role="status" className="mt-3 font-medium text-brand">{Number(value) === answer ?
-      "解答正确！换一个条件再试试。" : "再试一次，或展开下面的提示。"}</p>}
-  </form>;
-}
-
 function MotionGraph({ v, a, t }: { v: number; a: number; t: number }) {
   const { velocity, distance } = motion(v, a, t);
   const end = 58 + t * 52;
@@ -47,6 +32,8 @@ export function LearningLab({ initial }: { initial: ReturnType<typeof labOptions
   const [a, setA] = useState(initial.a);
   const [t, setT] = useState(initial.t);
   const [share, setShare] = useState("");
+  const [guess, setGuess] = useState("");
+  const [checked, setChecked] = useState(false);
   const { question, operation, intermediate, solution } = equation(equations[q]);
   const url = physics ? `?lab=motion&v=${v}&a=${a}&t=${t}` : `?lab=math&q=${q}`;
   const distance = motion(v, a, t).distance;
@@ -55,17 +42,22 @@ export function LearningLab({ initial }: { initial: ReturnType<typeof labOptions
     { name: "加速度", value: a, unit: "m/s²", change: setA, max: 6, step: 0.5 },
     { name: "时间", value: t, unit: "s", change: setT, max: 8, step: 1 },
   ];
-  return <section id="tools" className="border-y border-rule bg-paper py-12 lg:py-20">
+  function resetQuestion() {
+    setGuess("");
+    setChecked(false);
+    setShare("");
+  }
+  return <section id="tools" tabIndex={-1} aria-label="互动练习" className="border-b border-rule bg-paper py-10 lg:py-16">
     <div className="site-width">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold sm:text-3xl">AI 学习工具</h2>
-          <p className="mt-2 text-ink-2">公开示例用公式实时验算。试做记录只留在本页。</p>
+          <h2 className="text-2xl font-semibold sm:text-3xl">换个条件，再试一次</h2>
+          <p className="mt-2 text-ink-2">预设互动练习，按公式即时验算。试做记录只留在本页。</p>
         </div>
-        <div className="flex gap-2">
-          {["数学 · 分步解题", "物理 · 运动实验"].map((name, i) => <Button key={name} className="px-3"
+        <div role="group" aria-label="练习科目" className="grid w-full grid-cols-2 gap-2 sm:w-auto">
+          {["数学 · 分步解题", "物理 · 运动实验"].map((name, i) => <Button key={name} className="px-2 sm:px-4"
             aria-pressed={physics === !!i} variant={physics === !!i ? "default" : "outline"}
-            onClick={() => { switchMode(!!i); setShare(""); }}>{name}</Button>)}
+            onClick={() => { if (physics !== !!i) { switchMode(!!i); resetQuestion(); } }}>{name}</Button>)}
         </div>
       </div>
       <div className="grid overflow-hidden rounded-lg border border-rule bg-surface lg:grid-cols-[7fr_5fr]">
@@ -73,11 +65,12 @@ export function LearningLab({ initial }: { initial: ReturnType<typeof labOptions
           {physics ? <>
             <h3 className="text-xl font-semibold">加速度减半，位移也会减半吗？</h3>
             <MotionGraph v={v} a={a} t={t} />
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-1 sm:grid-cols-3 sm:gap-4">
               {sliders.map(({ name, value, max, unit, step, change }) => <label key={name} className="font-medium">
                 {name} <span className="text-brand tabular-nums">{value} {unit}</span>
                 <input className="block h-11 w-full accent-brand" type="range" aria-label={name} max={max} min="0"
-                  step={step} value={value} onChange={e => { change(+e.target.value); setShare(""); }}/>
+                  step={step} value={value} aria-valuetext={value + " " + unit}
+                  onChange={e => { change(+e.target.value); setChecked(false); setShare(""); }}/>
               </label>)}
             </div>
           </> : <>
@@ -87,12 +80,23 @@ export function LearningLab({ initial }: { initial: ReturnType<typeof labOptions
               : <p className="text-center">先消去常数项，再看 x 的系数。</p>}
             <div className="mt-8 flex flex-wrap justify-center gap-2">
               {["原题", "换数字", "负系数"].map((name, i) => <Button key={name} variant={q === i ? "default" : "outline"}
-                onClick={() => { setQ(i); setShare(""); }}>{name}</Button>)}
+                aria-pressed={q === i} onClick={() => { if (i !== q) { setQ(i); resetQuestion(); } }}>{name}</Button>)}
             </div>
           </>}
         </div>
-        <div key={url} className="demo-sheet min-w-0 space-y-5 p-5 sm:p-9">
-          <Attempt label={physics ? "先预测这段时间内的位移" : "算一算，x 等于多少？"} answer={physics ? distance : solution} unit={physics ? "m" : ""} />
+        <div key={physics ? "motion" : q} className="demo-sheet min-w-0 space-y-4 p-5 sm:p-9">
+          <form onSubmit={event => { event.preventDefault(); setChecked(true); }}>
+            <label className="block font-medium" htmlFor="guess">{physics ? "先预测这段时间内的位移" : "算一算，x 等于多少？"}</label>
+            <div className="mt-3 flex items-center gap-3">
+              <input id="guess" type="number" step="any" required value={guess} className="field min-w-0"
+                onChange={e => { setGuess(e.target.value); setChecked(false); }} />
+              {physics && "m"}<Button>核对答案</Button>
+            </div>
+            <p role="status" className="mt-3 font-medium text-brand empty:mt-0">
+              {checked && (Number(guess) === (physics ? distance : solution)
+                ? "解答正确！换一个条件再试试。" : "再试一次，或展开下面的提示。")}
+            </p>
+          </form>
           <details className="border-t border-rule">
             <summary className="cursor-pointer py-3 font-medium text-brand">给我提示</summary>
             {physics ? "图线下方的面积就是位移。试着拆成矩形和三角形。" : operation + "，让等号两边保持相等。"}

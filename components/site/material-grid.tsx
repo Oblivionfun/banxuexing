@@ -37,7 +37,7 @@ export function MaterialGrid({ sets, showSubject = false }: { sets: MaterialSetS
                 {set.fileCount}
               </span>
             </span>
-            <span className="mt-2 line-clamp-2 block font-medium text-ink group-hover:text-brand">{set.title}</span>
+            <span className="mt-2 line-clamp-2 wrap-anywhere font-medium text-ink group-hover:text-brand">{set.title}</span>
             <span className="mt-0.5 block text-sm text-ink-3">
               {showSubject ? `${set.subject.name}${materialCategoryLabel(set.category)}` : materialCategoryLabel(set.category)}
               ，{formatMonthDay(dateKeyOf(set.createdAt))}

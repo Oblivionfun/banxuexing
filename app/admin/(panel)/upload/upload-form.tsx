@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Segmented, SubjectPicker } from "@/components/admin/choice";
 import { Field } from "@/components/admin/field";
-import { Uploader, type UploadSummary } from "@/components/admin/uploader";
+import { Uploader } from "@/components/admin/uploader";
 import { Button } from "@/components/ui/button";
 import { MATERIAL_CATEGORIES, type MaterialCategory } from "@/lib/enums";
 import { materialCategoryLabel } from "@/lib/labels";
 import { formatMonthDay, todayKey } from "@/lib/time";
+import type { UploadSummary } from "@/lib/upload-queue";
 import { createMaterialSetAction } from "../../actions";
 import { NotifyButton } from "../notify-button";
 
@@ -45,8 +46,9 @@ export function UploadForm({
   const [titleTouched, setTitleTouched] = useState(false);
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [finishedSetId, setFinishedSetId] = useState<number | null>(null);
-  const createdSetId = useRef<number | null>(null);
+  const [targetSetId, setTargetSetId] = useState<number | null>(null);
+  const [receipt, setReceipt] = useState<UploadSummary | null>(null);
+  const [running, setRunning] = useState(false);
 
   const subject = subjects.find((item) => item.id === subjectId);
   const subjectSets = useMemo(
@@ -61,12 +63,11 @@ export function UploadForm({
   const pickSubject = (id: number) => {
     setSubjectId(id);
     setExistingSetId(undefined);
-    createdSetId.current = null;
-    setFinishedSetId(null);
     setErrors({});
   };
 
   const resolveTarget = async () => {
+    if (targetSetId) return { setId: targetSetId };
     if (!subjectId) {
       setErrors({ subjectId: "请先选择科目" });
       toast.error("请先选择科目");
@@ -78,9 +79,9 @@ export function UploadForm({
         toast.error("请选择要追加到的资料册");
         return null;
       }
+      setTargetSetId(existingSetId);
       return { setId: existingSetId };
     }
-    if (createdSetId.current) return { setId: createdSetId.current };
     const result = await createMaterialSetAction({
       subjectId,
       category,
@@ -92,33 +93,48 @@ export function UploadForm({
       toast.error(result.error ?? "资料册没有建好，请重试");
       return null;
     }
-    createdSetId.current = result.id;
+    setErrors({});
+    setTargetSetId(result.id);
     return { setId: result.id };
   };
 
   const onFinished = (summary: UploadSummary) => {
-    const setId = mode === "existing" ? existingSetId : createdSetId.current;
     if (summary.failed > 0) {
-      toast.error(`${summary.failed} 个文件没有传上去，可以点"重试"`);
-    } else {
-      toast.success(`已上传 ${summary.done} 个文件${summary.duplicate ? `，跳过 ${summary.duplicate} 个重复` : ""}`);
-      setFinishedSetId(setId ?? null);
+      toast.error(`还有 ${summary.failed} 个文件未上传，请检查列表`);
+    } else if (summary.complete) {
+      setReceipt(summary);
     }
     router.refresh();
   };
 
-  const startNew = () => {
-    createdSetId.current = null;
-    setFinishedSetId(null);
+  const startNew = (sameSet: boolean) => {
+    setExistingSetId(sameSet && targetSetId ? targetSetId : undefined);
+    setTargetSetId(null);
+    setReceipt(null);
     setTitle("");
     setTitleTouched(false);
     setNote("");
-    setMode("new");
+    setErrors({});
+    setMode(sameSet ? "existing" : "new");
   };
 
+  const targetTitle = mode === "existing"
+    ? subjectSets.find((set) => set.id === existingSetId)?.title
+    : effectiveTitle;
+  const disabledReason = !subject
+    ? "请先选择科目"
+    : mode === "existing" && !targetTitle ? "请选择要追加到的资料册" : undefined;
+
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="space-y-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-10">
+      {targetSetId ? (
+        <section className="min-w-0 border-l-2 border-brand pl-4">
+          <p className="text-sm text-ink-2">{subject?.name} · {mode === "new" ? "新建资料册" : "追加到资料册"}</p>
+          <h2 className="mt-1 wrap-anywhere text-lg font-semibold text-ink">{targetTitle}</h2>
+          {!receipt && <p className="mt-2 text-sm text-ink-2">新选和重试的文件都会传到这个资料册。</p>}
+        </section>
+      ) : (
+      <fieldset disabled={running} className="min-w-0 space-y-6">
         <Field label="科目" error={errors.subjectId}>
           <SubjectPicker
             subjects={subjects}
@@ -152,7 +168,7 @@ export function UploadForm({
                         aria-checked={category === value}
                         onClick={() => setCategory(value)}
                         className={cn(
-                          "h-10 rounded-lg border px-4 text-[0.9375rem] transition-colors duration-150",
+                          "h-11 rounded-lg border px-4 text-base transition-colors duration-150",
                           category === value
                             ? "border-brand bg-brand-tint font-medium text-brand"
                             : "border-rule-strong bg-surface text-ink hover:border-ink-3",
@@ -212,38 +228,44 @@ export function UploadForm({
         ) : (
           <p className="text-ink-3">先选科目，再选择照片。</p>
         )}
-      </div>
+      </fieldset>
+      )}
 
-      <div>
-        {finishedSetId ? (
-          <div className="rounded-lg border border-rule bg-surface p-5">
+      <div className="min-w-0">
+        {receipt && targetSetId ? (
+          <div role="status" className="rounded-lg border border-rule bg-surface p-5">
             <p className="flex items-center gap-2 font-semibold text-success">
               <CheckCircle2 className="size-5" />
               上传完成
             </p>
-            <p className="mt-2 text-ink-2">老师和家长现在打开链接就能看到这份资料。</p>
+            <p className="mt-2 text-ink-2">
+              已上传 {receipt.done} 个文件{receipt.duplicate ? `，跳过 ${receipt.duplicate} 个重复文件` : ""}。老师和家长现在可在档案中查看。
+            </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button asChild variant="outline" size="sm">
-                <Link href={`/materials/${finishedSetId}`}>看看家长端效果</Link>
+                <Link href={`/materials/${targetSetId}`}>看看家长端效果</Link>
               </Button>
               <Button asChild variant="outline" size="sm">
-                <Link href={`/admin/materials/${finishedSetId}`}>调整顺序或删除</Link>
+                <Link href={`/admin/materials/${targetSetId}`}>调整顺序或删除</Link>
               </Button>
-              <NotifyButton kind="set" id={finishedSetId} />
-              <Button type="button" variant="ghost" size="sm" onClick={startNew}>
-                再传一份
+              <NotifyButton kind="set" id={targetSetId} />
+              <Button type="button" variant="outline" size="sm" onClick={() => startNew(true)}>
+                继续追加
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => startNew(false)}>
+                再建一份
               </Button>
             </div>
           </div>
-        ) : null}
-        <div className={cn(finishedSetId && "mt-6")}>
+        ) : (
           <Uploader
-            key={finishedSetId ?? "uploader"}
             resolveTarget={resolveTarget}
             onFinished={onFinished}
-            disabledReason={subject ? undefined : "请先在左边选择科目"}
+            onRunningChange={setRunning}
+            onEmpty={targetSetId ? () => startNew(true) : undefined}
+            disabledReason={targetSetId ? undefined : disabledReason}
           />
-        </div>
+        )}
       </div>
     </div>
   );

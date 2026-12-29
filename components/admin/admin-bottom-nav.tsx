@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   CalendarRange,
   FolderOpen,
@@ -10,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { cn } from "cn";
+import { useAdminSection } from "./admin-nav";
 
 const ITEMS = [
   { href: "/admin", label: "待办", icon: LayoutDashboard },
@@ -25,13 +25,14 @@ const PRIMARY = ["/admin/upload", "/admin/lessons", "/admin/materials"] as const
 const HIDDEN_PATHS = /^\/admin\/lessons\/.+/;
 
 function isCurrent(href: string, pathname: string) {
+  if (pathname === "/admin/inbox") return false;
   if (href === "/admin") return pathname === "/admin";
   if (href === "/admin/more") return pathname !== "/admin" && !PRIMARY.some((path) => pathname.startsWith(path));
   return pathname.startsWith(href);
 }
 
 export function AdminBottomNav() {
-  const pathname = usePathname();
+  const pathname = useAdminSection();
   if (HIDDEN_PATHS.test(pathname)) return null;
 
   return (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition, useRef } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, CheckCircle2, Inbox } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, CheckCircle2 } from "lucide-react";
 import { cn } from "cn";
 import { SubjectTag } from "@/components/subject-mark";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,8 @@ type Row = {
   version: number; task: Queue; topic: string; written: boolean;
 };
 
-export function WorkQueue({ rows, since, inbox, initial, initialId, initialAll }: {
-  rows: Row[]; since: string; inbox: number; initial: Queue; initialId?: number; initialAll: boolean;
+export function WorkQueue({ rows, since, initial, initialId, initialAll }: {
+  rows: Row[]; since: string; initial: Queue; initialId?: number; initialAll: boolean;
 }) {
   const [tab, setTab] = useState<Queue>(initial);
   const [all, setAll] = useState(initialAll);
@@ -75,9 +75,6 @@ export function WorkQueue({ rows, since, inbox, initial, initialId, initialAll }
           className="min-h-12 border-b-2 border-transparent text-sm font-medium text-ink-2 transition-colors hover:text-brand aria-pressed:border-brand aria-pressed:text-brand sm:text-base">
           {key === "verify" ? "待核实" : "已上待补"} <span className="tabular">{count(key)}</span>
         </button>)}
-        <Link href="/admin/inbox" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand sm:text-base">
-          <Inbox className="hidden size-4 sm:block" />待确认箱 {inbox}<ChevronRight className="size-4" />
-        </Link>
       </div>
       <select className="min-h-11 text-sm text-ink-2" aria-label="课程范围" value={all ? "all" : "recent"} disabled={pending}
         onChange={e => { setAll(e.target.value === "all"); select(); }}>
@@ -163,8 +160,8 @@ export function WorkQueue({ rows, since, inbox, initial, initialId, initialAll }
           </>}
         </div> : <div className="py-2">
           <h3 className="font-semibold">下一步</h3>
-          <Link className="mt-2 flex min-h-11 items-center gap-2 text-brand" href={inbox ? "/admin/inbox" : "/admin/scheduling"}>
-            {inbox ? "核对收到的材料" : "查看排课安排"}<ArrowRight className="size-4" />
+          <Link className="mt-2 flex min-h-11 items-center gap-2 text-brand" href="/admin/lessons">
+            查看课程与纪要<ArrowRight className="size-4" />
           </Link>
         </div>}
       </div>

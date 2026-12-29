@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { Segmented, SubjectPicker, type SegmentOption } from "@/components/admin/choice";
 import { Field } from "@/components/admin/field";
+import { ImportHeader } from "@/components/admin/import-header";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -221,9 +222,9 @@ export function ImportFlow({
   const saveDisabled = saving || loadingLessons || analyzing || stale || !draft?.date || !draft?.kind ||
     !draft.subjectId || draft.lessonChoice === null || selected?.status === "cancelled";
 
-  return (
+  const editor = (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-10">
-      <section className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start">
+      <section className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
         {saved ? (
           <div className="flex gap-3 rounded-lg border border-rule bg-brand-tint px-4 py-3">
             <CircleCheck className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
@@ -509,5 +510,14 @@ export function ImportFlow({
         </section>
       )}
     </div>
+  );
+
+  // 来件核对沿用原始消息和返回路径，不在这里切换导入方式。
+  if (itemId !== undefined) return editor;
+  return (
+    <>
+      <ImportHeader mode="single" busy={analyzing || saving || loadingLessons} dirty={!!raw.trim() || hasDraft} />
+      {editor}
+    </>
   );
 }

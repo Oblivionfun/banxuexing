@@ -66,12 +66,13 @@ export default async function ImportPage({ searchParams }: PageProps<"/admin/imp
 
   return (
     <>
-      <PageHeader
-        back={back}
-        title={row?.kind === "meeting" ? "核对会议转写" : row ? "核对群消息" : "导入群消息"}
-        description={row ? "请先识别，再核对科目、日期和课程。确认保存前不会修改档案。"
-          : "粘贴一条课前计划或课后总结，识别后核对课程和内容，再保存到档案。"}
-      />
+      {row && (
+        <PageHeader
+          back={back}
+          title={row.kind === "meeting" ? "核对会议转写" : "核对群消息"}
+          description="请先识别，再核对科目、日期和课程。确认保存前不会修改档案。"
+        />
+      )}
       <ImportFlow
         key={row?.id}
         itemId={row?.id}

@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, Plus, RotateCw } from "lucide-react";
 import { saveHistory } from "@/app/admin/history-actions";
 import { SubjectPicker } from "@/components/admin/choice";
 import { Field } from "@/components/admin/field";
+import { ImportHeader } from "@/components/admin/import-header";
 import { Button } from "@/components/ui/button";
 import {
   belongsToStudent, type HistoryRow, MAX_FEEDBACK, MAX_HISTORY, MAX_TOPIC, splitHistory,
@@ -98,6 +99,7 @@ export function HistoryImport({ owner, subjects, today }: { owner: string; subje
     const created = saved.filter(s => s.created).length;
     return (
       <div ref={start} tabIndex={-1} className="max-w-3xl scroll-mt-20 space-y-5 outline-none">
+        <ImportHeader mode="batch" busy={pending} dirty={!!summary.retryable} />
         <div role="status" className="space-y-2">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <CheckCircle2 className="size-5 text-success" aria-hidden />{subject?.name}反馈已归档
@@ -141,8 +143,9 @@ export function HistoryImport({ owner, subjects, today }: { owner: string; subje
   }
 
   return (
-    <div ref={start} tabIndex={-1} className="max-w-4xl scroll-mt-20 outline-none">
-      <fieldset className="min-w-0 space-y-6" disabled={pending}>
+    <div ref={start} tabIndex={-1} className="scroll-mt-20 outline-none">
+      <ImportHeader mode="batch" busy={pending} dirty={!!source.trim() || reviewing} />
+      <fieldset className="min-w-0 max-w-4xl space-y-6" disabled={pending}>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-tint px-4 py-3">
           <span className="font-semibold text-brand wrap-anywhere">当前档案 · {owner}</span>
           <span className="text-sm text-ink-2">同一名学生，同一科目，每批最多 50 节</span>

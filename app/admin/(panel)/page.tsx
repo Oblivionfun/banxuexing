@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { BookOpenCheck, CalendarPlus, ChevronDown, NotebookPen, Presentation, Share2, Upload, ContactRound, FileStack } from "lucide-react";
+import { BookOpenCheck, CalendarPlus, ChevronDown, MessagesSquare, Share2, Upload } from "lucide-react";
 import { CopyButton } from "@/components/admin/buttons";
 import { SubjectTag } from "@/components/subject-mark";
 import { Button } from "@/components/ui/button";
 import { shareUrl } from "@/lib/auth";
 import { lessonStatusLabel } from "@/lib/labels";
 import { hasNotes, lessonPhase, lessonWork } from "@/lib/lesson";
-import { countPendingRequests, countPendingInbox, getStudent, listActivity, listLessonsBetween, listPastLessons, listFollowUps } from "@/lib/queries";
+import { countPendingRequests, getStudent, listActivity, listLessonsBetween, listPastLessons, listFollowUps } from "@/lib/queries";
 import { addDays, formatDateTime, formatDateWithWeekday, formatRelativeDate, formatTimeRange, nowTimeKey, todayKey } from "@/lib/time";
 import { WorkQueue } from "./work-queue";
 
@@ -32,7 +32,6 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   const activity = listActivity(12);
   const link = shareUrl();
   const pending = countPendingRequests();
-  const inbox = countPendingInbox();
   const all = params.range === "all";
   const scope = rows.filter(row => all || row.date >= since);
   const initial = params.queue === "notes" || params.queue === "verify" ? params.queue :
@@ -64,22 +63,18 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
             followUps.length ? "待跟进 "+followUps.length+" 项　·　下次 "+followUps[0].due : "分科进展、测评与教务跟进"}
         </span>
       </Link>
-      <WorkQueue key={String(params.queue) + "-" + String(params.lesson) + "-" + String(params.range)} rows={rows} initial={initial} initialAll={all} initialId={selected?.id} since={since} inbox={inbox} />
-      <div className="mt-3 flex flex-wrap items-center gap-x-5">
-        <Link href="/admin/requests" className="inline-flex min-h-11 items-center font-medium text-brand">演示预约 · {pending} 待联系</Link>
-        <Link href="/materials/review" className="inline-flex min-h-11 items-center font-medium text-brand xl:hidden">学习报告</Link>
-      </div>
+      <WorkQueue key={String(params.queue) + "-" + String(params.lesson) + "-" + String(params.range)} rows={rows} initial={initial} initialAll={all} initialId={selected?.id} since={since} />
+      {pending > 0 && (
+        <Link href="/admin/requests" className="mt-3 inline-flex min-h-11 items-center font-medium text-brand">演示预约 · {pending} 待联系</Link>
+      )}
 
       <section className="mt-5">
         <h2 className="text-lg font-semibold">常用操作</h2>
         <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
           <Button asChild variant="outline"><Link href="/admin/lessons/new"><CalendarPlus />添加课程</Link></Button>
-          <Button asChild variant="outline"><Link href="/admin/lessons?filter=notes"><NotebookPen />录入纪要</Link></Button>
+          <Button asChild variant="outline" className="px-2"><Link href="/admin/import"><MessagesSquare />导入群消息</Link></Button>
           <Button asChild variant="outline"><Link href="/admin/upload"><Upload />上传资料</Link></Button>
-          <Button asChild variant="outline" className="px-2"><Link href="/admin/courseware"><Presentation />备课与课件</Link></Button>
-          <Button asChild><Link href="/admin/exams"><BookOpenCheck/>AI 备考</Link></Button>
-          <Button asChild variant="outline"><Link href="/admin/history"><FileStack/>历史补录</Link></Button>
-          <Button asChild variant="outline"><Link href="/admin/teachers"><ContactRound/>师资库</Link></Button>
+          <Button asChild><Link href="/admin/exams"><BookOpenCheck />AI 备考</Link></Button>
         </div>
       </section>
       <div className="mt-8 grid gap-8 md:grid-cols-2">

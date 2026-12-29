@@ -494,13 +494,18 @@ test("授权投递去重，未确认前不写课，会议转写可以带入备�
     expect((await response.json()).data.duplicate).toBe(duplicate);
   }
   await loginAdmin(page);
-  await page.goto("/admin/inbox");
+  const inbox = page.getByRole("banner").getByRole("link", { name: /^待确认箱/ });
+  await expect(inbox).toHaveText("1");
+  await inbox.click();
   await expect(page.getByText("识别并匹配课程")).toHaveCount(1);
   await page.getByText("选作备课材料").click();
   await expect(page.getByLabel("讲义、错题或课堂纪要")).toHaveValue(data.body);
   await page.goto("/admin/inbox");
   await page.getByText("识别并匹配课程").click();
   await expect(page.getByLabel("老师原文")).toHaveValue(data.body);
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "导入方式" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "返回待确认箱" })).toBeVisible();
   const next = { kind: "wechat", body: "待核对的示例群消息", messageId: "next-001" };
   expect((await request.post("/api/mcp/inbox", { headers, data: next })).ok()).toBe(true);
   await page.getByRole("button", { name: "识别", exact: true }).click();
@@ -518,6 +523,8 @@ test("授权投递去重，未确认前不写课，会议转写可以带入备�
   await page.getByRole("button", { name: "忽略", exact: true }).click();
   await page.getByRole("button", { name: "确认忽略" }).click();
   await expect(page.getByText("当前没有待确认材料")).toBeVisible();
+  await expect(inbox).toHaveText("");
+  await expect(inbox).toHaveAccessibleName("待确认箱");
   await page.goto(ignoredUrl);
   await expect(page.getByRole("heading", { name: "已忽略这条材料" })).toBeVisible();
   await expect(target).toHaveCount(0);

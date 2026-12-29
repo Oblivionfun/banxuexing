@@ -177,10 +177,7 @@ export default async function LessonsPage({ searchParams }: PageProps<"/admin/le
             </Button>
           ) : null}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline"><Link href={`/admin/scheduling?w=${start}`}>排课助手</Link></Button>
-          <CopyWeek key={start} start={start} />
-        </div>
+        <CopyWeek key={start} start={start} />
       </div>
 
       {lessons.length === 0 ? (

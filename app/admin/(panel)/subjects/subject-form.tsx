@@ -110,7 +110,7 @@ export function SubjectForm({ subjectId, initial }: { subjectId: number | null; 
         </Field>
       </FormSection>
 
-      <FormSection title="排课设置" description="排课助手会按这里的节数和时长给出建议时间。">
+      <FormSection title="课时设置" description="设置每周计划节数和每节课的默认时长。">
         <div className="grid grid-cols-2 gap-4">
           <Field label="每周节数" htmlFor="weeklyLessons" error={errors.weeklyLessons}>
             <input

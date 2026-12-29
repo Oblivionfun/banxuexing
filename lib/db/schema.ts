@@ -195,6 +195,54 @@ export const courseware = sqliteTable("courseware", {
   createdAt: createdAt(),
 });
 
+// 教务核对后按版本保存，向查看端发试题与放出解析分开进行。
+export const examPapers = sqliteTable("exam_papers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  studentId: integer("student_id").notNull().references(() => students.id),
+  title: text("title").notNull().default(""),
+  paper: text("paper").notNull().default("{}"),
+  access: text("access", { enum:["private","questions","solutions"] }).notNull().default("private"),
+  createdAt: createdAt(),
+});
+
+// 教务内部评估。examId 为 0 表示校内考试，专项卷逐题得分由服务端合计。
+export const assessments = sqliteTable("assessments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  studentId: integer("student_id").notNull().references(() => students.id),
+  subjectId: integer("subject_id").notNull().references(() => subjects.id),
+  examId: integer("exam_id").notNull().default(0),
+  date: text("date").notNull().default(""),
+  title: text("title").notNull().default(""),
+  earned: integer("earned").notNull().default(0),
+  possible: integer("possible").notNull().default(100),
+  scores: text("scores").notNull().default("[]"),
+  note: text("note").notNull().default(""),
+  revision: integer("revision").notNull().default(1),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  deletedAt: deletedAt(),
+}, t => [index("assessment_history").on(t.studentId, t.date, t.subjectId)]);
+
+// 内部教研与回访，只记档案来源标识，不复制原始群消息或模型对话。
+export const followUps = sqliteTable("follow_ups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  studentId: integer("student_id").notNull().references(() => students.id),
+  subjectId: integer("subject_id").notNull().references(() => subjects.id),
+  source: text("source").notNull().default(""),
+  observation: text("observation").notNull().default(""),
+  action: text("action").notNull().default(""),
+  owner: text("owner").notNull().default(""),
+  due: text("due").notNull().default(""),
+  outcome: text("outcome").notNull().default(""),
+  closedOn: text("closed_on").notNull().default(""),
+  revision: integer("revision").notNull().default(1),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [index("follow_up_queue").on(t.studentId, t.closedOn, t.due)]);
+
+export type Assessment = typeof assessments.$inferSelect;
+export type FollowUp = typeof followUps.$inferSelect;
+
 export const reviews = sqliteTable("reviews", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   deckId: integer("deck_id").notNull().references(() => courseware.id),
@@ -214,3 +262,25 @@ export const inbox = sqliteTable("inbox", {
   lessonId: integer("lesson_id").notNull().default(0),
   createdAt: createdAt(),
 }, (t) => [index("inbox_pending").on(t.handled, t.id)]);
+
+// 自动同步和普通待确认箱分开。原文只保留在采集端，整条消息一次写入、一次重试。
+export const groupSources = sqliteTable("group_sources", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  messageId: text("message_id").notNull().unique(),
+  channel: text("channel").notNull().default(""),
+  recordedAt: integer("recorded_at").notNull().default(0),
+  original: text("original").notNull().default(""),
+  delivery: text("delivery").notNull().default("local"),
+  createdAt: createdAt(),
+}, t => [index("group_delivery").on(t.delivery, t.id)]);
+
+export const groupEntries = sqliteTable("group_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  sourceId: integer("source_id").notNull().references(() => groupSources.id),
+  kind: text("kind").notNull().default("other"),
+  subject: text("subject").notNull().default(""),
+  day: text("day").notNull().default(""),
+  text: text("text").notNull().default(""),
+  due: text("due").notNull().default(""),
+  cancelledBy: integer("cancelled_by").notNull().default(0),
+}, t => [index("group_day").on(t.kind, t.day), index("group_origin").on(t.sourceId)]);

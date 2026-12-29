@@ -31,7 +31,10 @@ const nextConfig: NextConfig = {
   // 运行时数据目录不能被打进构建产物
   outputFileTracingExcludes: { "*": ["./data/**", "./test-results/**", "./e2e/**", "./tests/**", "./scripts/**"] },
   // strtok3 的 Node 入口（lib/index.js 等）只通过 file-type 的动态 import 加载，追踪不到，需手动带上
-  outputFileTracingIncludes: { "*": ["./DESIGN.md", "./drizzle/**", "./demo/**", "./node_modules/strtok3/**"] },
+  outputFileTracingIncludes: {
+    "*": ["./DESIGN.md", "./drizzle/**", "./demo/**", "./node_modules/strtok3/**"],
+    "/api/admin/pdf-worker": ["./node_modules/pdfjs-dist/build/pdf.worker.min.mjs"],
+  },
   poweredByHeader: false,
   images: { unoptimized: true },
   experimental: {

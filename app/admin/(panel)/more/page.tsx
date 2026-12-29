@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Presentation,
+  BookOpenCheck,
+  ChartNoAxesCombined,
+  ContactRound,
+  FileStack,
   CalendarClock,
   CalendarCheck,
   ChevronRight,
@@ -16,6 +20,10 @@ import { PageHeader } from "@/components/admin/page-header";
 export const metadata: Metadata = { title: "更多" };
 
 const ITEMS = [
+  { href: "/admin/insights", label: "学情中心", description: "核对进展、测评与教务跟进", icon: ChartNoAxesCombined },
+  { href: "/admin/exams", label: "AI 备考", description: "从已学内容拆解习题、组合专项卷", icon: BookOpenCheck },
+  { href: "/admin/history", label: "历史补录", description: "批量整理课程反馈、笔记与照片", icon: FileStack },
+  { href: "/admin/teachers", label: "师资库", description: "管理家教与专职老师的简历", icon: ContactRound },
   { href: "/admin/inbox", label: "待确认箱", description: "处理企微消息和会议转写", icon: MessageSquareText },
   { href: "/materials/review", label: "学习报告", description: "21 天学习回顾和全年陪伴方案", icon: GraduationCap },
   { href: "/admin/courseware", label: "备课与课件", description: "制作 PPTX，发布讲解和自测", icon: Presentation },

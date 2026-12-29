@@ -11,9 +11,10 @@ import { Markdown } from "@/components/site/markdown";
 import { MaterialGrid } from "@/components/site/material-grid";
 import { NotesTimeline } from "@/components/site/notes-timeline";
 import { TeacherProfileView } from "@/components/site/teacher-profile";
+import { TeacherDirectory } from "@/components/teacher-directory";
 import { MATERIAL_CATEGORIES } from "@/lib/enums";
 import { materialCategoryLabel } from "@/lib/labels";
-import { getSubjectBySlug, listLessonsForSubject, listMaterialSets } from "@/lib/queries";
+import { getSubjectBySlug, listLessonsForSubject, listMaterialSets, listPublishedTeachers, listSubjects } from "@/lib/queries";
 import { subjectStyle } from "@/lib/subjects";
 import { parseTeacherProfile, visibleProfile } from "@/lib/teacher-profile";
 import { formatDateTime, formatRelativeDate, nowTimeKey, todayKey } from "@/lib/time";
@@ -49,6 +50,8 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
   const past = lessons.filter((lesson) => lesson.status === "done");
   const doneCount = past.length;
   const profile = visibleProfile(parseTeacherProfile(subject.teacherProfile));
+  const subjects = tab === "teacher" ? listSubjects().map(({ id, name, hue }) => ({ id, name, hue })) : [];
+  const teachers = tab === "teacher" ? listPublishedTeachers(subjects).filter(t => t.subjects.includes(subject.id)) : [];
 
   return (
     <>
@@ -154,11 +157,17 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
         ) : null}
 
         {tab === "teacher" ? (
-          profile.sections.length > 0 ? (
-            <TeacherProfileView profile={profile} />
-          ) : (
-            <p className="text-ink-3">还没有{subject.teacherName || "老师"}的介绍。</p>
-          )
+          <div className="max-w-3xl space-y-7">
+            {profile.sections.length > 0 && <TeacherProfileView profile={profile} />}
+            {teachers.length > 0 && <section>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold">{subject.name}师资</h2>
+                <Link href="/teachers" className="inline-flex min-h-11 items-center text-brand hover:underline">查看全部老师</Link>
+              </div>
+              <TeacherDirectory teachers={teachers} subjects={subjects} />
+            </section>}
+            {!profile.sections.length && !teachers.length && <p className="text-ink-3">还没有{subject.teacherName || "老师"}的介绍。</p>}
+          </div>
         ) : null}
       </div>
     </>

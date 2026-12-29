@@ -20,7 +20,7 @@ echo "==> 同步代码"
 ssh "$host" "mkdir -p $base/src"
 rsync -az --delete \
   --exclude node_modules --exclude .next --exclude data --exclude '.env*' --exclude .vercel \
-  --exclude .git --exclude .impeccable --exclude test-results --exclude playwright-report \
+  --exclude .git --exclude /output/ --exclude .impeccable --exclude test-results --exclude playwright-report \
   ./ "${host}:${base}/src/"
 
 public_ip="${host#*@}"
@@ -65,6 +65,7 @@ npm ci --no-audit --no-fund --loglevel=error
 npm run mcp:bundle
 NEXT_TELEMETRY_DISABLED=1 npx next build
 npm run report:bundle
+npm run wecom:bundle
 if [[ -d .next/standalone/data || -d .next/standalone/test-results ]]; then
   echo "构建目录包含运行数据，已停止切换版本" >&2
   exit 1
@@ -78,7 +79,8 @@ cp -a .next/static "$release/.next/static"
 cp -a public "$release/public"
 cp -a drizzle "$release/drizzle"
 mkdir -p "$release/scripts" && cp scripts/backup.mjs "$release/scripts/"
-cp .next/update-report.cjs scripts/render-report.py scripts/report-requirements.txt "$release/scripts/"
+cp .next/group-receive.cjs .next/update-report.cjs scripts/render-report.py scripts/report-requirements.txt "$release/scripts/"
+cp scripts/openmaic/serve.sh "$release/scripts/serve-openmaic.sh"
 ln -sfn "$release" "$base/current"
 
 # 构建产物已复制，清掉依赖和缓存，磁盘紧张
@@ -142,6 +144,8 @@ cat > /etc/cron.d/banxuexing-backup <<CRON
 0 3 * * * banxuexing cd $base/current && DATA_DIR=$base/data BACKUP_KEEP_DAYS=7 $base/node/bin/node scripts/backup.mjs >> $base/data/backup.log 2>&1
 # 本服务器的 cron 使用北京时间。配置 report.env 后启用。
 30 22 * * * banxuexing test -r $base/report.env && cd $base/current && PATH=$base/node/bin:/usr/bin:/bin DATA_DIR=$base/data /usr/bin/flock -n $base/data/report.lock $base/node/bin/node --env-file=$base/report.env scripts/update-report.cjs >> $base/data/report.log 2>&1
+# 独立启动 OpenMAIC，启用文件仅由部署人员放置。flock 防止重复运行。
+* * * * * banxuexing test -r $base/openmaic/enabled && /bin/bash $base/current/scripts/serve-openmaic.sh >/dev/null 2>&1
 CRON
 
 for _ in $(seq 1 30); do

@@ -1,0 +1,97 @@
+.exam-item {
+  margin-top: 1.5rem;
+  line-height: 1.9;
+}
+.exam-item .katex {
+  font-size: 1.08em;
+}
+.exam-print .katex-html {
+  white-space: normal;
+}
+.exam-print .katex .base {
+  max-width: 100%;
+}
+.exam-print .katex-display {
+  margin: 0;
+}
+@media screen {
+  .exam-item,
+  .exam-options li {
+    overflow-x: auto;
+  }
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm 17mm 17mm;
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font-size: 9pt;
+    }
+  }
+  body:has(.exam-print),
+  body:has(.exam-print) *:has(.exam-print) {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+    border: none !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    width: auto !important;
+    display: block !important;
+    overflow: visible !important;
+    transform: none !important;
+  }
+  body:has(.exam-print) > :not(.exam-print):not(:has(.exam-print)),
+  body:has(.exam-print) *:has(.exam-print) > :not(.exam-print):not(:has(.exam-print)),
+  .exam-no-print {
+    display: none !important;
+  }
+  .exam-print {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 11pt;
+    print-color-adjust: exact;
+  }
+  .exam-print h2 {
+    font-size: 17pt;
+    margin-top: 4mm;
+  }
+  .exam-print h3 {
+    font-size: 12pt;
+    margin-bottom: 3mm;
+  }
+  .exam-print .text-sm {
+    font-size: 10pt;
+  }
+  .exam-print .exam-item {
+    margin-top: 5mm;
+    line-height: 1.8;
+    break-inside: avoid;
+  }
+  .exam-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 1mm;
+    margin-top: 1.5mm;
+  }
+  .exam-print .exam-break {
+    break-before: page;
+    margin-top: 0;
+  }
+  .exam-print .exam-long {
+    margin-top: 5mm;
+  }
+  .exam-sheet .exam-space {
+    height: 43mm;
+  }
+  .exam-solutions .exam-item {
+    margin-top: 3.5mm;
+    font-size: 10.5pt;
+    line-height: 1.55;
+  }
+  .exam-solutions .exam-long {
+    margin-top: 6mm;
+    line-height: 1.8;
+  }
+}

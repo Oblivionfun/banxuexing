@@ -19,7 +19,7 @@ export function proxy(request: NextRequest) {
   const env = getEnv();
   const admin = isAdminCookie(request.cookies.get(ADMIN_COOKIE)?.value, env);
 
-  if (pathname === "/welcome" || pathname === "/covers/flight.webp") return NextResponse.next();
+  if (pathname === "/welcome" || pathname === "/welcome/vectors" || pathname === "/covers/flight.webp") return NextResponse.next();
 
   if (pathname === "/admin/login") {
     return admin ? redirectTo(request, "/admin") : NextResponse.next();

@@ -11,7 +11,7 @@ import { hasPlan, lessonPhase, readingFocus } from "@/lib/lesson";
 import { materialCategoryLabel } from "@/lib/labels";
 import { plainExcerpt } from "@/lib/text";
 import {
-  getStudent, listLessonsBetween, listMaterialSets, listRecentAssignments, listRecentNotes,
+  getStudent, latestGroupAssignmentDay, listLessonsBetween, listMaterialSets, listRecentAssignments, listRecentNotes,
   listUpcomingPlanPrep, nextPlannedLesson, type LessonWithSubject,
 } from "@/lib/queries";
 import {
@@ -74,6 +74,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const previous = focus?.status === "planned" ? listRecentNotes(today, 1, focus.subjectId)[0] : undefined;
   const recent = notes.filter(row => row.id !== focus?.id && row.id !== previous?.id).slice(0, 4);
   const assignments = listRecentAssignments(today);
+  const groupDay = latestGroupAssignmentDay();
   const prep = listUpcomingPlanPrep(today, now).filter(row => row.id !== focus?.id);
   const sets = listMaterialSets().filter(set => set.fileCount);
   const sameSubject = sets.filter(set => set.subjectId === focus?.subjectId);
@@ -106,6 +107,14 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         </section>}
         {next && next !== focus && <Link href={`/lessons/${next.id}`} className="mt-4 flex min-h-11 w-fit items-center gap-1 text-sm font-medium text-brand">
           下一节　{formatRelativeDate(next.date, today)} {next.startTime}　{next.subject.name}<ChevronRight className="size-4" />
+        </Link>}
+        {groupDay && <Link href="/assignments#group-assignments"
+          className="mt-5 flex min-h-12 items-center gap-2 border-t border-rule pt-2 font-medium text-brand hover:underline">
+          <span className="flex flex-1 flex-wrap items-baseline gap-x-3">
+            最新群作业
+            <span className="tabular text-sm font-normal text-ink-2"><time dateTime={groupDay.day}>{groupDay.day}</time> · {groupDay.count} 项</span>
+          </span>
+          <ChevronRight aria-hidden className="size-4 shrink-0" />
         </Link>}
         {previous &&
           <Link className="mt-6 block border-t border-rule pt-5" href={`/lessons/${previous.id}`}>

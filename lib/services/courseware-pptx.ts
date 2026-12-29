@@ -5,15 +5,14 @@ import type { PPTTextElement, Slide } from "@openmaic/dsl";
 import { exportPptx } from "@openmaic/exporter/pptx";
 import { type Deck, slidePages } from "@/lib/courseware";
 
-// Office 不读取 CSS 变量，从设计规范的颜色表取值。
-function palette() {
-  const design = readFileSync(path.join(process.cwd(), "DESIGN.md"), "utf8");
-  const token = (name: string) => {
-    const color = design.match(new RegExp('^  ' + name + ': "(#[a-f0-9]{6})"', "im"))?.[1];
-    if (!color) throw new Error("缺少设计色 " + name);
-    return color;
-  };
-  return { paper: token("paper"), ink: token("ink"), brand: token("brand"), white: token("surface") };
+// Office 和独立课堂不读取本站 CSS 变量，共用设计规范里的颜色表。
+const design = readFileSync(path.join(process.cwd(), "DESIGN.md"), "utf8");
+const tokens = new Map(Array.from(design.matchAll(/^  ([\w-]+): "(#[a-f0-9]{6})"/gim), m => [m[1], m[2]]));
+
+export function designColor(name: string) {
+  const color = tokens.get(name);
+  if (!color) throw new Error("缺少设计色 " + name);
+  return color;
 }
 
 function box(id: string, text: string, top: number, height: number, size: number, color: string): PPTTextElement {
@@ -24,10 +23,9 @@ function box(id: string, text: string, top: number, height: number, size: number
     content, defaultColor: color, defaultFontName: "Microsoft YaHei" };
 }
 
-export async function renderDeck(deck: Deck) {
-  const colors = palette();
-  const pages = slidePages(deck);
-  const slides: Slide[] = pages.map(({ label, heading, body, cover }, index) => {
+export function buildSlides(pages: ReturnType<typeof slidePages>): Slide[] {
+  const colors = { paper: designColor("paper"), ink: designColor("ink"), brand: designColor("brand"), white: designColor("surface") };
+  return pages.map(({ label, heading, body, cover }, index) => {
     const backgroundColor = cover ? colors.brand : colors.paper;
     const accent = cover ? colors.white : colors.brand;
     return {
@@ -43,5 +41,8 @@ export async function renderDeck(deck: Deck) {
       ],
     };
   });
-  return exportPptx(slides, { fetchAsset: async () => null });
+}
+
+export async function renderDeck(deck: Deck) {
+  return exportPptx(buildSlides(slidePages(deck)), { fetchAsset: async () => null });
 }

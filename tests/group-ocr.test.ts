@@ -20,3 +20,11 @@ it("相同内容换行变化仍能去重，不同日期、不同群的去重键�
   expect(readGroupFrame(frame, target, "2026-12-24").drafts[0].id).not.toBe(key);
   expect(readGroupFrame(frame, { ...target, group: "另一个群" }, "2026-12-23").drafts[0].id).not.toBe(key);
 });
+
+it("原生消息与图片间只合并空白、全半角标点差异，数学上标不丢失", () => {
+  const key = (name_source: string, content: string) => readGroupFrame({
+    ...frame, messages: [{ ...teacher, name_source, content, time: "2024-01-10 23:27" }],
+  }, target).drafts[0].id;
+  expect(key("ax_row", "数学作业: x²")).toBe(key("ocr_visible", "数学作业：\nx²"));
+  expect(key("ax_row", "数学作业: x²")).not.toBe(key("ax_row", "数学作业: x2"));
+});

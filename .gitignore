@@ -41,6 +41,10 @@ yarn-error.log*
 /data/
 /test-results/
 /playwright-report/
+/output/伴学星-平面向量互动课堂.html
+/output/pdf/平面向量坐标运算专项测试卷-*.pdf
+/output/平面向量-课次反馈与笔记.txt
+/output/伴学星-平面向量讲座包.zip
 
 # vercel
 .vercel

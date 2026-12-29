@@ -49,6 +49,16 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
         </section>
         <LessonDemo />
         <LearningLab initial={initial} />
+        <section className="border-y border-rule bg-brand-tint">
+          <div className="site-width flex flex-wrap items-center justify-between gap-5 py-9 sm:py-12">
+            <div>
+              <p className="text-sm font-medium text-brand">互动数学　/　高中示例</p>
+              <h2 className="mt-2 text-xl font-semibold sm:text-2xl">从课堂笔记到一份专项卷</h2>
+              <p className="mt-2 text-ink-2">移动两个点，看懂向量的模。按两次课的重点试做一套题。</p>
+            </div>
+            <Button asChild size="lg"><Link href="/welcome/vectors">体验向量课堂 <ArrowRight/></Link></Button>
+          </div>
+        </section>
         <section id="visit" tabIndex={-1} className="site-width grid gap-8 py-12 lg:grid-cols-[4fr_5fr] lg:gap-24 lg:py-20">
           <div>
             <h2 className="text-xl font-semibold sm:text-2xl">预约机构演示</h2>

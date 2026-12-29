@@ -29,9 +29,9 @@ type Item = {
 const CONCURRENCY = 3;
 const MAX_ATTEMPTS = 3;
 
-class RetryableError extends Error {}
+export class RetryableError extends Error {}
 
-function uploadOnce(
+export function uploadOnce(
   file: File,
   target: UploadTarget,
   onProgress: (fraction: number) => void,

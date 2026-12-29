@@ -57,6 +57,14 @@ export default async function Detail({ params }: PageProps<"/admin/courseware/[i
           </ActionButton>
         </section>
         {published && questions.length > 0 && <ReviewForm id={id} questions={questions} today={todayKey()} />}
+        <section className="space-y-3 rounded-lg border border-rule bg-surface p-5">
+          <h2 className="text-lg font-semibold">带走这节课</h2>
+          <p className="text-ink-2">将已核对的课件导入 OpenMAIC，或在浏览器里离线自测。</p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline"><a href={`/api/courseware/${id}/openmaic`}>下载课堂包</a></Button>
+            <Button asChild variant="outline"><a href={`/api/courseware/${id}/offline`}>下载离线课堂</a></Button>
+          </div>
+        </section>
         <Classroom id={id} mode={classroomConfig()?.mode} hasJob={!!row.jobId} />
       </aside>
       <div className="min-w-0 lg:col-span-2"><CoursewareReader deck={deck} /></div>

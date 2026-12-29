@@ -23,12 +23,17 @@ export default function SubjectsAdminPage() {
             : "每个科目的任课老师、整体规划和排课设置。"
         }
         actions={
-          <Button asChild size="sm" variant="outline">
-            <Link href="/admin/subjects/new">
-              <Plus />
-              添加科目
-            </Link>
-          </Button>
+          <>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/admin/teachers">老师简历库</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/admin/subjects/new">
+                <Plus />
+                添加科目
+              </Link>
+            </Button>
+          </>
         }
       />
       <ul className="divide-y divide-rule border-y border-rule">

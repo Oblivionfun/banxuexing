@@ -3,23 +3,27 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, CalendarDays, CalendarRange, ClipboardCheck, FileUp, FolderOpen, GraduationCap,
-  Inbox, MessagesSquare, Presentation, Settings, Trash2, UsersRound,
+  BookOpen, CalendarDays, CalendarRange, ClipboardCheck, FileUp, FolderOpen, GraduationCap, ChartNoAxesCombined,
+  Inbox, MessagesSquare, Presentation, Settings, Trash2, UsersRound, BookOpenCheck, FileStack, ContactRound,
 } from "lucide-react";
 import { cn } from "cn";
 
 const GROUPS = [
   { title: "日常处理", links: [
-    ["/admin", "今日待办", ClipboardCheck], ["/admin/inbox", "待确认箱", Inbox],
+    ["/admin", "今日待办", ClipboardCheck], ["/admin/insights", "学情中心", ChartNoAxesCombined],
+    ["/admin/inbox", "待确认箱", Inbox],
     ["/admin/import", "导入群消息", MessagesSquare],
+    ["/admin/history", "历史补录", FileStack],
   ] },
   { title: "教学安排", links: [
     ["/admin/lessons", "课程与纪要", CalendarDays], ["/admin/scheduling", "排课助手", CalendarRange],
+    ["/admin/exams", "AI 备考", BookOpenCheck],
     ["/admin/courseware", "备课与课件", Presentation], ["/admin/upload", "上传资料", FileUp],
     ["/admin/materials", "资料册", FolderOpen], ["/materials/review", "学习报告", BookOpen],
   ] },
   { title: "管理", links: [
     ["/admin/requests", "演示预约", UsersRound], ["/admin/subjects", "科目与老师", GraduationCap],
+    ["/admin/teachers", "师资库", ContactRound],
     ["/admin/settings", "设置", Settings], ["/admin/trash", "回收站", Trash2],
   ] },
 ] as const;

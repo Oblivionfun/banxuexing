@@ -9,12 +9,15 @@ import { getCourseware, getInboxItem, getStudent, listAllLessons, listCourseware
 import { formatDateTime } from "@/lib/time";
 import { CoursewareEditor } from "./editor";
 import { readLessonSource } from "./source-actions";
+import { assessmentSource } from "@/lib/services/assessments";
 
 export const metadata = { title: "备课与课件" };
 
 export default async function CoursewarePage({ searchParams }: PageProps<"/admin/courseware">) {
   await requireAdmin();
-  const { lesson, copy, item } = await searchParams;
+  const { lesson, copy, item, attempt } = await searchParams;
+  const practice=typeof attempt==="string"?assessmentSource(Number(attempt)):undefined;
+  if(attempt!==undefined&&(!practice||lesson||item||copy))notFound();
   const message = item ? getInboxItem(Number(item)) : undefined;
   const previous = copy ? getCourseware(Number(copy), true) : undefined;
   if ((item && !message) || (copy && !previous)) notFound();
@@ -51,9 +54,10 @@ export default async function CoursewarePage({ searchParams }: PageProps<"/admin
         </Link>。保存将新建一份课件。{previous.published ? "原版仍在学习档案中，替换时请另行撤回。" : "原版仍仅教务可见。"}
         {previous.lessonId > 0 && !labels.has(previous.lessonId) && "原关联课程已不存在，请重新选择。"}
       </div>}
-      <CoursewareEditor key={`${lesson}-${copy}-${item}`} initial={previous?.deck} ai={ai}
+      {practice&&<p className="mb-4 text-sm text-brand">已带入失分题。请按实际失分环节备课，核对后再生成讲解。</p>}
+      <CoursewareEditor key={`${lesson}-${copy}-${item}-${attempt}`} initial={previous?.deck} ai={ai}
         lessons={lessons} selected={selected && labels.has(selected) ? selected : undefined}
-        source={message ? prepareSource(message.body, [student.name]) : lesson ? extra?.text ?? "" : ""} />
+        source={practice?.text ?? (message ? prepareSource(message.body, [student.name]) : lesson ? extra?.text ?? "" : "")} />
       <section id="saved" tabIndex={-1} className="mt-10 scroll-mt-24">
         <h2 className="mb-3 text-lg font-semibold">已保存的课件</h2>
         {!saved.length && <p className="text-ink-2">核对并保存第一份课件后，就能在这里下载或发布。</p>}

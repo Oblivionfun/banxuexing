@@ -3,6 +3,9 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, s
 import { STUDENT_ID, getDb, readDbSnapshot, type Db } from "@/lib/db";
 import {
   activity,
+  examPapers,
+  groupEntries,
+  groupSources,
   courseware,
   inbox,
   reviews,
@@ -23,6 +26,7 @@ import {
   type Subject,
 } from "@/lib/db/schema";
 import { deckSchema } from "@/lib/courseware";
+import { examSchema, studentPaper } from "@/lib/exam";
 import { latestReviews, teacherExcerpt, period } from "@/lib/study";
 import { addDays, nowTimeKey } from "@/lib/time";
 
@@ -447,6 +451,24 @@ export function listDemoRequests(handled: boolean, page: number, limit: number) 
     .orderBy(desc(demoRequests.id)).limit(limit + 1).offset((page - 1) * limit).all();
 }
 
+export function listExams(admin = false) {
+  const {id, title, createdAt, access, studentId} = examPapers;
+  return getDb().select({id, title, createdAt, access}).from(examPapers)
+    .where(and(eq(studentId,STUDENT_ID),admin ? undefined : ne(access,"private")))
+    .orderBy(desc(id)).all();
+}
+
+export function getExam(id:number, admin=false) {
+  if(!Number.isSafeInteger(id)||id<1) return;
+  const row=getDb().select().from(examPapers).where(and(eq(examPapers.id,id),eq(examPapers.studentId,STUDENT_ID),
+    admin?undefined:ne(examPapers.access,"private"))).get();
+  if(!row)return;
+  const exam=examSchema.parse(JSON.parse(row.paper));
+  const paper=admin?exam:studentPaper(exam,row.access);
+  if(!paper)return;
+  return {id,access:row.access,createdAt:row.createdAt,paper};
+}
+
 /** 资料页仅列已发布课件，管理端可以查看未发布版本。 */
 export function listCourseware(admin = false) {
   const { id, title, published, createdAt, lessonId } = courseware;
@@ -501,3 +523,66 @@ export function getInboxItem(id: number) {
   if (!Number.isSafeInteger(id) || id <= 0) return;
   return getDb().select().from(inbox).where(eq(inbox.id, id)).get();
 }
+
+
+const activeAssignment = and(eq(groupEntries.kind, "assignment"), eq(groupEntries.cancelledBy, 0));
+
+/** 查看端只传有效作业，杜绝原文、群信息和内部备注出现在 RSC 数据中。 */
+export function listGroupAssignments(limit?: number) {
+  const q = getDb().select({
+    id: groupEntries.id, kind: groupEntries.kind, subject: groupEntries.subject, day: groupEntries.day,
+    text: groupEntries.text, due: groupEntries.due,
+  }).from(groupEntries).where(activeAssignment).orderBy(desc(groupEntries.day), asc(groupEntries.id));
+  return limit === undefined ? q.all() : q.limit(limit).all();
+}
+
+/** 今天页仅显示最近有作业的日期和该日有效项数。 */
+export function latestGroupAssignmentDay() {
+  return getDb().select({ day: groupEntries.day, count: sql<number>`count(*)` })
+    .from(groupEntries).where(activeAssignment).groupBy(groupEntries.day).orderBy(desc(groupEntries.day)).limit(1).get();
+}
+
+/** 教务查看最新同步记录，按作业日及同一消息内的顺序展示。 */
+export function listGroupEntries(limit = 200) {
+  return getDb().select({ id: groupEntries.id, kind: groupEntries.kind, day: groupEntries.day,
+    text: groupEntries.text, due: groupEntries.due, subject: groupEntries.subject,
+    cancelledBy: groupEntries.cancelledBy, delivery: groupSources.delivery, sourceId: groupSources.id })
+    .from(groupEntries).innerJoin(groupSources, eq(groupSources.id, groupEntries.sourceId))
+    .orderBy(desc(groupEntries.day), desc(groupSources.id), asc(groupEntries.id)).limit(limit).all();
+}
+
+/** 已自动入账的消息数和仍需后台重试的投递数。 */
+export function groupSyncCounts() {
+  return getDb().select({ total: sql<number>`count(*)`,
+    queued: sql<number>`count(case when ${groupSources.delivery} = 'queued' then 1 end)` })
+    .from(groupSources).get()!;
+}
+
+/** 采集心跳超过两分钟视为离线，和成功读取但没有新文字分开展示。 */
+export function groupWorkerStatus() {
+  const beat = JSON.parse(getSetting("local_auto_heartbeat") ?? "{}");
+  const paused = getSetting("local_auto_paused") === "1";
+  const waiting: Record<number, string> = {
+    3: "读取器缺少辅助功能权限",
+    4: "请检查企微登录状态",
+    5: "未匹配到唯一的目标群窗口",
+    6: "当前窗口没有可读的聊天文字",
+    7: "窗口内容不完整，正在重试",
+  };
+  const connected = beat.at > 0 && Date.now() - beat.at <= 120000;
+  const state = paused ? "已暂停" : !connected ? "后台未连接"
+    : beat.state === "active" ? "后台自动读取中" : beat.state === "waiting" ? waiting[beat.reason] ?? "等待读取企微窗口"
+    : beat.state === "paused" ? "正在恢复" : "后台未能读取";
+  const active = !paused && connected && beat.state === "active";
+  return { paused, state, lastOk: Number(beat.lastOk) || 0, lastAdded: Number(beat.lastAdded) || 0,
+    trusted: connected && (active || beat.state === "waiting" && beat.reason >= 3)
+      ? beat.reason !== 3 : undefined,
+    counts: active && Number.isInteger(beat.matchedCount) ? {
+      matched: beat.matchedCount, stable: beat.stableCount, added: beat.addedCount,
+    } : undefined };
+}
+
+/** 师资库查询。查看端只调用 listPublishedTeachers。 */
+export { getTeacherRecord, listPublishedTeachers, listTeacherRecords } from "@/lib/teacher-queries";
+// 仅由教务的学情中心、备考与成绩登记使用。
+export { getAssessment, getFollowUp, listExamAttempts, listFollowUps, listAssessments, listStudySources, evidenceSubject } from "@/lib/insight-queries";

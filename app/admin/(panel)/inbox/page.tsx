@@ -6,17 +6,23 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { requireAdmin } from "@/lib/auth";
 import { inboxStatus } from "@/lib/inbox-status";
-import { countPendingInbox, listInbox } from "@/lib/queries";
+import { countPendingInbox, groupSyncCounts, listInbox } from "@/lib/queries";
 import { groupDemo } from "@/lib/services/group-ocr";
+import { localReader } from "@/lib/services/local-sync";
 import { formatDateTime } from "@/lib/time";
 import { GroupDemo } from "./group-demo";
+import { GroupArchive } from "./group-archive";
 import { Receive } from "./receive";
 
 export const metadata = { title: "待确认箱" };
 
 export default async function Inbox({ searchParams }: PageProps<"/admin/inbox">) {
   await requireAdmin();
-  const done = (await searchParams).view === "done";
+  const { view } = await searchParams;
+  const local = localReader();
+  if (local || view === "auto") return <GroupArchive local={local} />;
+  const auto = groupSyncCounts().total;
+  const done = view === "done";
   const pending = countPendingInbox();
   const items = listInbox(done);
   const demo = groupDemo();
@@ -25,7 +31,7 @@ export default async function Inbox({ searchParams }: PageProps<"/admin/inbox">)
       <PageHeader
         title="待确认箱"
         description={demo ? "本机示例 · 连续两次读到相同文字才会入箱，教务确认后才会更新课程。"
-          : "核对群消息和会议转写。确认保存后，内容才会写入课程。"}
+          : "这里处理手动导入与会议转写。已绑定客户群的教学消息会直接进入自动归档。"}
         actions={<Button asChild variant="outline"><Link href="/admin/import">直接导入群消息</Link></Button>}
       />
       <div className="grid items-start gap-x-10 gap-y-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
@@ -38,6 +44,9 @@ export default async function Inbox({ searchParams }: PageProps<"/admin/inbox">)
             className="-mb-px flex min-h-11 items-center border-b-2 border-transparent text-ink-2 hover:text-brand aria-[current=page]:border-brand aria-[current=page]:font-semibold aria-[current=page]:text-brand">
             已处理
           </Link>
+          {auto > 0 && <Link href="/admin/inbox?view=auto" className="flex min-h-11 items-center gap-2 font-medium text-brand">
+            自动归档 <span className="tabular text-sm">{auto}</span>
+          </Link>}
         </nav>
 
         {!demo && !done && (
@@ -70,7 +79,9 @@ export default async function Inbox({ searchParams }: PageProps<"/admin/inbox">)
               <article className="min-w-0 space-y-3 py-4" key={item.id}>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
                   <span>{item.kind === "meeting" ? "腾讯会议转写" : "企微群消息"}</span>
-                  <time className="tabular" dateTime={item.createdAt.toISOString()}>{formatDateTime(item.createdAt)}</time>
+                  <time className="tabular" dateTime={item.createdAt.toISOString()}>
+                    {formatDateTime(item.createdAt)}
+                  </time>
                   {status === "ignored" && <span className="ml-auto">已忽略</span>}
                   {status === "linked" && <span className="ml-auto text-success">已关联课程</span>}
                 </div>

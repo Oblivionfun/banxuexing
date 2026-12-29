@@ -110,6 +110,7 @@ export type Diagram = z.infer<typeof diagramSchema>;
 export const assignmentSchema = z
   .object({
     source: short.max(12000),
+    emphasis: short.max(240).optional(),
     level: levelSchema,
     mode: z.enum(["guided", "ai", "explain", "vision"]),
     confirm: z.literal(true),
@@ -119,8 +120,17 @@ export const assignmentSchema = z
       .regex(/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/)
       .optional(),
   })
+  .refine((x) => x.mode === "ai" || !x.emphasis)
   .refine((x) => (x.mode === "vision" ? !!x.image : !x.image));
 export type ExamRequest = z.infer<typeof assignmentSchema>;
+export const variantSchema = z.object({
+  source: short.max(1024),
+  level: levelSchema,
+  kind: z.enum(["choice", "blank", "long"]),
+  confirm: z.literal(true),
+});
+export type VariantRequest = z.infer<typeof variantSchema>;
+
 export const accessSchema = z.enum(["private", "questions", "solutions"]);
 export type ExamAccess = z.infer<typeof accessSchema>;
 export const accessNames: Record<ExamAccess, string> = {

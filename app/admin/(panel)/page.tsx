@@ -74,7 +74,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
           <Button asChild variant="outline"><Link href="/admin/lessons/new"><CalendarPlus />添加课程</Link></Button>
           <Button asChild variant="outline" className="px-2"><Link href="/admin/import"><MessagesSquare />导入群消息</Link></Button>
           <Button asChild variant="outline"><Link href="/admin/upload"><Upload />上传资料</Link></Button>
-          <Button asChild><Link href="/admin/exams"><BookOpenCheck />AI 备考</Link></Button>
+          <Button asChild><Link href="/admin/exams"><BookOpenCheck />AI 出题</Link></Button>
         </div>
       </section>
       <div className="mt-8 grid gap-8 md:grid-cols-2">

@@ -8,10 +8,9 @@ import { accessNames } from "@/lib/exam";
 import { formatDateTime } from "@/lib/time";
 import { collectSources, examCatalog } from "@/lib/services/exam";
 import { examCapabilities } from "@/lib/services/exam-ai";
-import { PageHeader } from "@/components/admin/page-header";
 import { ExamStudio } from "./studio";
 
-export const metadata = { title: "AI 备考" };
+export const metadata = { title: "AI 出题" };
 export default async function Page({ searchParams }: PageProps<"/admin/exams">) {
   await requireAdmin();
   const { sets, attempt, records } = await searchParams;
@@ -44,23 +43,6 @@ export default async function Page({ searchParams }: PageProps<"/admin/exams">) 
   const saved = listExams(true);
   return (
     <>
-      <PageHeader
-        title="AI 备考"
-        description="从日常学习里选材，拆解例题或生成一套可打印的练习。"
-        actions={
-          <div className="flex flex-wrap items-center gap-x-5 text-sm font-medium text-brand">
-            <Link className="inline-flex min-h-11 items-center" href="/admin/history">
-              批量补录
-            </Link>
-            <Link className="inline-flex min-h-11 items-center" href="/welcome/vectors" target="_blank">
-              讲座示例 ↗
-            </Link>
-            <a className="inline-flex min-h-11 items-center" href="#saved">
-              已保存 {saved.length} 份 ↓
-            </a>
-          </div>
-        }
-      />
       {chosen.length > 0 && !initial && (
         <p role="alert" className="mb-3 text-warning">
           部分资料册已不可用，请重新选材。
@@ -71,16 +53,15 @@ export default async function Page({ searchParams }: PageProps<"/admin/exams">) 
         practice={practice?.vector ? "vector" : practice ? "ai" : undefined}
         catalog={catalog}
         model={examCapabilities()}
+        savedCount={saved.length}
         initial={initial}
         chosen={initial ? chosen : []}
-      />
-      <section id="saved" className="mt-10 scroll-mt-24">
-        <h2 className="mb-3 text-lg font-semibold">已保存的专项卷</h2>
-        {saved.length === 0 && <p className="text-ink-2">核对后保存的试卷会出现在这里。</p>}
-        <ul className="divide-y divide-rule border-t border-rule">
+      >
+        {saved.length === 0 && <p className="py-8 text-center text-sm text-ink-2">还没有保存的试卷。生成后核对并保存，就能在这里找到。</p>}
+        <ul className="divide-y divide-rule">
           {saved.map((row) => (
             <li key={row.id}>
-              <Link className="flex items-center gap-4 py-4 hover:text-brand" href={"/admin/exams/" + row.id}>
+              <Link className="flex items-center gap-3 py-4 hover:text-brand" href={"/admin/exams/" + row.id}>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium wrap-anywhere">{row.title}</p>
                   <p className="mt-1 text-sm text-ink-2">
@@ -93,7 +74,7 @@ export default async function Page({ searchParams }: PageProps<"/admin/exams">) 
             </li>
           ))}
         </ul>
-      </section>
+      </ExamStudio>
     </>
   );
 }

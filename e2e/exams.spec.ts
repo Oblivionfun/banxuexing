@@ -37,7 +37,7 @@ test("试卷默认私有，发布试题不泄漏解析，解析可以单独发�
   await page.goto("/admin/exams");
   await page.getByLabel("管理口令").fill("e2e-pass-123");
   await page.getByRole("button", { name: "进入管理" }).click();
-  await expect(page.getByRole("heading", { name: "AI 备考" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI 出题" })).toBeVisible();
   await page.getByRole("button", { name: "载入向量示例" }).click();
   await page.getByRole("button", { name: "生成专项卷" }).click();
   await expect(page.locator(".exam-item")).toHaveCount(16);
@@ -77,4 +77,75 @@ test("试卷默认私有，发布试题不泄漏解析，解析可以单独发�
   } finally {
     await viewer.close();
   }
+});
+
+test("出题区支持拖放、撤销换题、快捷生成和放弃重出", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/admin/exams");
+  await page.getByLabel("管理口令").fill("e2e-pass-123");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("进入管理").click();
+  const source = page.getByLabel("核对学习材料", { exact: true });
+  await expect(source).toBeVisible();
+  await button("向量专项").click();
+  await source.fill("示例：向量基底");
+  const data = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["示例：平面向量的模长"], "示例.txt", { type: "text/plain" }));
+    return transfer;
+  });
+  await source.dispatchEvent("drop", { dataTransfer: data });
+  await expect(page.getByLabel("摘录文字")).toHaveValue(/模长/);
+  await button("加入摘录").click();
+  await button("关闭材料").click();
+  await expect(source).toHaveValue("示例：向量基底\n\n示例：平面向量的模长");
+  await button("基础").click();
+  await source.press("Control+Enter");
+  const first = page.locator("#question-1");
+  await expect(first).toBeVisible();
+  await expect(page.locator(".exam-print")).toContainText("基础版");
+  const old = await first.innerText();
+  const second = await page.locator("#question-2").innerText();
+  const verified = page.getByLabel(/已核对题目、分值/);
+  await verified.check();
+  await button("换第 1 题").click();
+  await expect(verified).not.toBeChecked();
+  await expect(first).not.toHaveText(old, { useInnerText: true });
+  await expect(page.locator("#question-2")).toHaveText(second, { useInnerText: true });
+  await button("撤销换题").click();
+  await expect(first).toHaveText(old, { useInnerText: true });
+  await page.getByRole("link", { name: "填空题", exact: true }).click();
+  await expect(page.locator("#question-9")).toBeInViewport();
+  await page.getByLabel("卷名").fill("示例 · 保留手动修改");
+  await button("重新组卷").click();
+  await expect(page.getByRole("dialog")).toContainText("替换未保存的试卷");
+  await button("取消").click();
+  await expect(page.getByLabel("卷名")).toHaveValue("示例 · 保留手动修改");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("heading", { name: "示例 · 保留手动修改" })).toBeVisible();
+  await expect(button("换第 1 题")).toHaveCount(0);
+  await page.emulateMedia({ media: "screen" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("出题时保留文字，未配置模型时不发送，试卷列表可从深链接打开", async ({ page }) => {
+  await page.goto("/admin/exams#saved");
+  await page.getByLabel("管理口令").fill("e2e-pass-123");
+  await page.getByRole("button", { name: "进入管理" }).click();
+  await expect(page.getByRole("heading", { name: "AI 出题" })).toBeVisible();
+  await page.goto("/admin/exams#saved");
+  await expect(page.locator('a[href="#saved"]')).toHaveAttribute("aria-current", "location");
+  await page.getByRole("link", { name: "最近材料" }).click();
+  await page.getByRole("button", { name: "各科出题" }).click();
+  const input = page.getByLabel("核对学习材料", { exact: true });
+  await input.fill("示例：一元二次函数");
+  await page.getByRole("button", { name: "命题要求", exact: true }).click();
+  await page.getByRole("button", { name: /错题变式/ }).click();
+  await expect(page.getByLabel("填写命题要求")).toHaveValue(/易错点/);
+  await expect(page.getByRole("button", { name: "生成专项卷" })).toBeDisabled();
+  await page.getByRole("button", { name: "坐标演示" }).click();
+  await expect(input).toHaveValue("示例：一元二次函数");
+  await input.fill("A(-2,1)，B(4,-3)");
+  await page.getByRole("button", { name: "画出坐标图" }).click();
+  await expect(page.getByLabel("A 横坐标")).toHaveValue("-2");
 });

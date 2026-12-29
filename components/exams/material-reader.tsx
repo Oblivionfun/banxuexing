@@ -1,58 +1,35 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, FileUp, ScanText, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, ScanText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   excerptLimit, loadMaterial, MaterialError, pageJpeg, paintPage, splitExcerpts,
-  type Material, type MaterialAsset, type MaterialSource,
+  type Material, type MaterialSource,
 } from "./material-loader";
 
-type Controls = { onAppend: (text: string) => void; onImage?: (jpegDataUrl: string) => void; busy: boolean };
-type Props = Controls & { assets: MaterialAsset[] };
+type Controls = { onAppend: (text: string) => boolean; onImage?: (jpegDataUrl: string) => void; busy: boolean };
+type Props = Controls & { source: MaterialSource; close: () => void };
 
 const message = (error: unknown) => error instanceof MaterialError
   ? error.message : "读取失败，请检查文件是否完整，或换用图片、文字摘录。";
 
-export function MaterialReader({ assets, ...controls }: Props) {
-  const [opened, setOpened] = useState<{ source: MaterialSource; key: number } | null>(null);
-  const serial = useRef(0);
-  const select = (source: MaterialSource) => setOpened({ source, key: ++serial.current });
-  const archiveId = opened && "id" in opened.source ? opened.source.id : "";
-  const available = !archiveId || assets.some(a => a.id === archiveId);
-  return <section aria-label="材料阅读器" className="min-w-0 space-y-3 rounded-lg border border-rule bg-paper p-3">
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-rule-strong bg-surface px-3 font-medium focus-within:ring-2 focus-within:ring-brand">
-        <FileUp className="size-4" aria-hidden />打开本机材料
-        <input type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.txt,.md" disabled={controls.busy}
-          onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) select(file);
-          }} />
-      </label>
-      {assets.length > 0 && <select aria-label="打开档案附件" disabled={controls.busy}
-        value={available ? archiveId : ""} className="field min-w-0 max-w-full flex-1 basis-48"
-        onChange={event => {
-          const asset = assets.find(item => item.id === event.target.value);
-          if (asset) select(asset);
-          else setOpened(null);
-        }}>
-        <option value="">选择档案附件（{assets.length}）</option>
-        {assets.map((item, i) => <option key={item.id} value={item.id}>{i + 1} · {item.name}</option>)}
-      </select>}
-    </div>
-    <p className="text-sm text-ink-2">支持 PDF、JPG、PNG 或已识别的 TXT、MD 文字。仅在浏览器预览，不自动上传。</p>
-    {opened && available && <div className="min-w-0 border-t border-rule pt-2">
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <p className="min-w-0 font-medium wrap-anywhere">{opened.source.name}</p>
-        <Button type="button" variant="ghost" size="icon" aria-label="关闭材料" onClick={() => setOpened(null)}>
+export function MaterialReader({ source, close, ...controls }: Props) {
+  return (
+    <section aria-label="材料阅读器" className="exam-arrive min-w-0 space-y-3 rounded-xl border border-rule bg-surface p-4 sm:p-6">
+      <div className="flex min-w-0 items-center gap-3">
+        <FileText className="size-5 shrink-0 text-brand" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold wrap-anywhere">{source.name}</p>
+          <p className="text-sm text-ink-2">在浏览器中预览。选好内容后，点「加入摘录」带回出题区。</p>
+        </div>
+        <Button type="button" variant="ghost" size="icon" aria-label="关闭材料" disabled={controls.busy} onClick={close}>
           <X />
         </Button>
       </div>
-      <ReaderSession key={opened.key} source={opened.source} {...controls} />
-    </div>}
-  </section>;
+      <ReaderSession source={source} {...controls} />
+    </section>
+  );
 }
 
 function ReaderSession({ source, ...controls }: Controls & { source: MaterialSource }) {
@@ -162,8 +139,7 @@ function Excerpt({ initial, busy, onAppend }: { initial: string } & Pick<Control
         const input = field.current!;
         const chosen = text.slice(input.selectionStart, input.selectionEnd).trim();
         if (chosen || input.selectionStart === input.selectionEnd) {
-          onAppend(chosen || text.trim());
-          setAdded(true);
+          setAdded(onAppend(chosen || text.trim()));
         }
       }}>加入摘录</Button>
       <span role="status" className="tabular text-sm text-ink-2">{added ? "已选取，请核对材料区" : text.length + " / " + excerptLimit}</span>

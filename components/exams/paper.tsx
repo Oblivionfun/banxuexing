@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { MathText } from "./math";
 import "./paper.css";
 
-export function PaperReader({ paper, edit }: { paper: Paper; edit?: (index: number) => ReactNode }) {
+export function PaperReader({ paper, edit, titleEditor, scopeEditor }: {
+  paper: Paper;
+  edit?: (index: number) => ReactNode;
+  titleEditor?: ReactNode;
+  scopeEditor?: ReactNode;
+}) {
   const [answers, setAnswers] = useState(false);
   const hasAnswers = paper.questions.every((q) => q.answer && q.solution);
   const show = hasAnswers && answers;
@@ -46,13 +51,15 @@ export function PaperReader({ paper, edit }: { paper: Paper; edit?: (index: numb
             {show ? "参考答案与评分要点" : "学生卷"}　·　{paper.level}版
           </span>
         </div>
-        <h2 className="mt-5 text-center text-xl font-semibold wrap-anywhere sm:text-2xl">{paper.title}</h2>
+        {titleEditor}
+        <h2 className={"mt-5 text-center text-xl font-semibold wrap-anywhere sm:text-2xl" + (titleEditor ? " hidden print:block" : "")}>{paper.title}</h2>
         <p className="mt-2 text-center text-sm text-ink-2">
           满分 100 分　 /　 建议用时 {paper.minutes} 分钟　 /　 共 {paper.questions.length} 题
         </p>
         {!show && (
           <>
-            <p className="mt-4 text-sm text-ink-2 wrap-anywhere">{paper.scope}</p>
+            {scopeEditor}
+            <p className={"mt-4 text-sm text-ink-2 wrap-anywhere" + (scopeEditor ? " hidden print:block" : "")}>{paper.scope}</p>
             <p className="mt-4 flex flex-wrap justify-between gap-3 border-b border-rule pb-4 text-sm">
               {["姓名", "班级", "得分"].map((name) => (
                 <span key={name}>
@@ -68,6 +75,7 @@ export function PaperReader({ paper, edit }: { paper: Paper; edit?: (index: numb
           return (
             <section
               key={i}
+              id={edit ? "question-" + (i + 1) : undefined}
               className={
                 "exam-item min-w-0 " + (pageBreak ? "exam-break " : "") + (q.kind === "long" ? "exam-long" : "")
               }

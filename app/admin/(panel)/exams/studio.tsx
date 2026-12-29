@@ -1,424 +1,397 @@
 "use client";
-import { useMemo, useRef, useState, useTransition } from "react";
-import { ArrowDown, ArrowRight, BookOpenCheck, FileText, Shapes } from "lucide-react";
+
+import Link from "next/link";
+import { useRef, useState, type ReactNode } from "react";
+import {
+  ArrowDown, ArrowRight, ArrowUpRight, BookOpenText, ChartNoAxesCombined, FilePenLine,
+  FolderOpen, LoaderCircle, Paperclip, Shapes, SlidersHorizontal, Trash2, UploadCloud, X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MaterialReader } from "@/components/exams/material-reader";
-import { MathText } from "@/components/exams/math";
+import type { MaterialSource } from "@/components/exams/material-loader";
 import { VectorLab } from "@/components/exams/vector-lab";
 import { readExamMaterials, requestExamDraft } from "@/app/admin/exam-actions";
-import {
-  sampleNotes,
-  parseCoordinates,
-  vectorFocus,
-  type Explanation,
-  type Exam,
-  type ExamRequest,
-  type Diagram,
-} from "@/lib/exam";
+import { sampleNotes, parseCoordinates, vectorFocus, type Exam, type ExamRequest, type Diagram, type Explanation } from "@/lib/exam";
 import { buildVectorExam } from "@/lib/exam-build";
 import type { CatalogItem, SourceAsset } from "@/lib/services/exam";
 import { Draft } from "./draft";
+import { Teaching } from "./teaching";
+import { GenerationStatus, ReviewRequest, type Mode, type Model, type Request } from "./generation";
+import { ArchivePicker, Library } from "./library";
+import { StudioHeading } from "./studio-heading";
+import "./studio.css";
 
 type Props = {
-  model: { model: string; vision: string; host: string };
+  model: Model;
   catalog: CatalogItem[];
   chosen: string[];
   practice?: "vector" | "ai";
   initial?: { text: string; assets: SourceAsset[]; focus?: string[] };
+  savedCount: number;
+  children: ReactNode;
 };
 type Result =
   | { kind: "explain"; explanation: Explanation }
   | { kind: "paper"; paper: Exam; reason: string }
   | { kind: "diagram"; diagram: Diagram };
-const options = {
-  guided: "AI 选考点 · 向量专项",
-  ai: "AI 自主命题 · 各科",
-  explain: "AI 分步解题",
-  vector: "向量专项 · 本地组卷",
-  diagram: "坐标演示 · 本地计算",
+
+const tools = [
+  { mode: "ai", title: "各科出题", Icon: FilePenLine },
+  { mode: "explain", title: "分步解题", Icon: BookOpenText },
+  { mode: "vector", title: "向量专项", Icon: Shapes },
+  { mode: "diagram", title: "坐标演示", Icon: ChartNoAxesCombined },
+] as const;
+const suggestions = [
+  ["错题变式", "围绕材料中的易错点变换条件，考查同一知识点。"],
+  ["联系实际", "多设置生活情境，侧重知识迁移与应用。"],
+  ["由浅入深", "从概念辨析开始，逐步过渡到多步骤的综合题。"],
+];
+const prompts = {
+  ai: "粘贴课堂反馈、笔记或习题，也可以直接拖入文件…",
+  explain: "输入一道题，查看解题思路、推导过程和检验方法…",
+  vector: "输入平面向量的学习内容，例如坐标加减、模长和共线…",
+  diagram: "输入两个整数坐标点，例如 A(-2,1)，B(4,-3)，求线段 AB 的中点。",
 };
-type Mode = keyof typeof options;
-const help: Record<Mode, string> = {
-  guided: "模型从反馈中选取优先考点，本站用坐标法题型生成一套平面向量卷。",
-  vector: "针对平面向量，用材料里的重点调整变式。无需模型，坐标题由程序计算。",
-  ai: "按材料中实际学过的内容实时出题，适合其他专题。模型答案需复核。",
-  explain: "输入一道题，生成条件、推导与检验。适合的坐标题会附互动图。",
-  diagram: "输入两个点，如 A(-2,1)，B(4,-3)。各坐标为 −8 至 8 的整数。",
-};
-function Teaching({ explanation: x }: { explanation: Explanation }) {
-  return (
-    <section className="space-y-4">
-      <p className="text-sm text-brand">AI 解题草稿　/　请核对推导</p>
-      <h2 className="text-xl font-semibold">{x.title}</h2>
-      <p>
-        <MathText text={x.problem} />
-      </p>
-      {x.diagram && <VectorLab initial={x.diagram} />}
-      <ol className="divide-y divide-rule rounded-lg border border-rule bg-surface px-5">
-        {x.steps.map((step, i) => (
-          <li key={i} className="flex gap-4 py-5">
-            <span className="tabular font-semibold text-brand">0{i + 1}</span>
-            <div className="min-w-0 overflow-x-auto">
-              <p className="mb-2 font-semibold">{step.label}</p>
-              <MathText text={step.body} />
-            </div>
-          </li>
-        ))}
-      </ol>
-      <p className="overflow-x-auto rounded-lg bg-brand-tint p-4 text-brand">
-        <MathText text={x.result} />
-      </p>
-    </section>
-  );
+
+function reveal(node: HTMLElement | null) {
+  if (!node) return;
+  node.focus({ preventScroll: true });
+  node.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
-export function ExamStudio({ catalog, model, initial, chosen, practice }: Props) {
-  const [selected, pick] = useState(chosen);
-  const [subject, filter] = useState("");
-  const [query, search] = useState("");
+
+export function ExamStudio({ catalog, model, initial, chosen, practice, savedCount, children }: Props) {
+  const [included, include] = useState(chosen);
   const [source, setSource] = useState(initial?.text ?? "");
   const [assets, setAssets] = useState(initial?.assets ?? []);
-  const [mode, choose] = useState<Mode>(practice ?? "vector");
+  const [mode, choose] = useState<Mode>(practice ?? (model.model ? "ai" : "vector"));
   const [level, setLevel] = useState<Exam["level"]>("提高");
+  const [preferences, showPreferences] = useState(false);
+  const [emphasis, setEmphasis] = useState("");
   const [result, setResult] = useState<Result>();
   const [revision, bump] = useState(0);
-  const [pending, start] = useTransition();
+  const [pending, setPending] = useState<ExamRequest["mode"] | "archive">();
   const [error, report] = useState("");
   const [notice, tell] = useState(practice ? "已带入失分题和训练重点，未带入分数、答案或教务备注。" : "");
+  const [dragging, drag] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [request, review] = useState<Request>();
+  const [opened, setOpened] = useState<{ source: MaterialSource; key: number }>();
+  const serial = useRef(0);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const reader = useRef<HTMLDivElement>(null);
   const output = useRef<HTMLDivElement>(null);
-  const shown = useMemo(
-    () =>
-      catalog.filter(
-        (s) =>
-          (!subject || s.subject === subject) && (s.label + s.kind + s.date + s.subject).includes(query.trim()),
-      ),
-    [catalog, query, subject],
-  );
-  const needsAI = mode !== "vector" && mode !== "diagram";
-  const ready = !needsAI || !!model.model;
+  const active = mode === "guided" ? "vector" : mode;
+  const paper = mode !== "diagram" && mode !== "explain";
+  const busy = !!pending;
+  const available = mode === "vector" || mode === "diagram" || !!model.model;
   const focus = initial?.text === source && initial.focus ? initial.focus : vectorFocus(source);
+  const tooLong = source.length > 12000;
+  const canGenerate = !busy && available && !tooLong && !!source.trim();
+  const title = mode === "diagram" ? "画出坐标图" : mode === "explain" ? "拆解这道题"
+    : result?.kind === "paper" ? "重新组卷" : "生成专项卷";
+
+  function clearMessages() {
+    report("");
+    tell("");
+  }
+  function preview(file?: MaterialSource) {
+    if (busy) return;
+    clearMessages();
+    setOpened(file ? { source: file, key: ++serial.current } : undefined);
+    if (file) requestAnimationFrame(() => reveal(reader.current));
+  }
+  function accept(files: FileList) {
+    drag(false);
+    if (busy || !files.length) return;
+    if (files.length > 1) return report("每次请打开一份文件。加入摘录后，可以继续添加下一份。");
+    preview(files[0]);
+  }
   function append(text: string) {
     const next = [source, text].filter(Boolean).join("\n\n");
     if (next.length > 12000) {
-      report("合并后超过 12000 字，请先精简材料。");
-      return;
+      report("合并后超过 12000 字，请精简材料或只选取一段文字。");
+      return false;
     }
     report("");
     setSource(next);
-    tell("已追加到材料末尾。请对照原文核对公式和姓名。");
+    tell("已加入摘录，可继续选页或返回材料区核对。");
+    return true;
   }
-  function load(keys: string[]) {
-    if (!keys.length) return;
-    if (source.trim() && !window.confirm("用所选记录替换编辑框和附件列表？已生成的草稿会保留。")) return;
-    report("");
-    tell("");
-    start(async () => {
-      try {
-        const { result: r, error: e } = await readExamMaterials(keys);
-        if (!r) {
-          report(e ?? "未找到材料");
-          return;
-        }
-        pick(keys);
-        setSource(r.text);
-        setAssets(r.assets);
-        tell("已带入 " + keys.length + " 份记录，附件请按页选取。");
-      } catch {
-        report("读取失败，请刷新后重试。");
-      }
-    });
+  async function add(keys: string[]) {
+    if (busy || !keys.length) return;
+    clearMessages();
+    setPending("archive");
+    try {
+      const { result: found, error: problem } = await readExamMaterials(keys);
+      if (!found) return report(problem ?? "未找到材料。");
+      if (!append(found.text)) return;
+      include([...included, ...keys]);
+      setAssets([...new Map([...assets, ...found.assets].map((a) => [a.id, a])).values()]);
+      setPicker(false);
+      tell("已加入 " + keys.length + " 份记录。" + (found.assets.length ? "请从档案附件中选页摘录。" : ""));
+      requestAnimationFrame(() => reveal(input.current));
+    } catch {
+      report("读取失败，请重新选择材料。");
+    } finally {
+      setPending(undefined);
+    }
   }
   function display(value: Result) {
     setResult(value);
     bump((n) => n + 1);
-    requestAnimationFrame(() => output.current?.scrollIntoView({ block: "start" }));
+    requestAnimationFrame(() => reveal(output.current));
   }
-  function ask(action: ExamRequest["mode"], image?: string) {
-    const vision = action === "vision";
-    if (
-      !window.confirm(
-        "请确认已移除个人信息并获授权。将向 " +
-          model.host +
-          " 的 " +
-          (vision ? model.vision : model.model) +
-          " 发送" +
-          (vision ? "当前预览的单页图片" : "材料框中的文字，不含附件") +
-          "，可能消耗模型额度。继续吗？",
-      )
-    )
-      return;
-    report("");
-    tell("");
-    start(async () => {
-      try {
-        const { draft, error: e } = await requestExamDraft({
-          source: vision ? "仅摘录当前教学资料页。" : source,
-          mode: action,
-          level,
-          confirm: true,
-          image,
-        });
-        if (!draft) {
-          report(e ?? "生成失败，请再试。");
-          return;
-        }
-        if (draft.kind === "notes") append(draft.notes);
-        else display(draft);
-      } catch {
-        report("连接中断，材料和上一版草稿已保留。");
+  async function run(task: Request) {
+    review(undefined);
+    clearMessages();
+    const { action } = task;
+    if (action === "sample" || action === "clear") {
+      setSource(action === "sample" ? sampleNotes : "");
+      setEmphasis("");
+      showPreferences(false);
+      setOpened(undefined);
+      setAssets([]);
+      include([]);
+      if (action === "sample") {
+        choose("vector");
+        tell("已载入两次课的匿名示例，不会写入档案。");
       }
-    });
+      requestAnimationFrame(() => input.current?.focus());
+      return;
+    }
+    if (action === "diagram") {
+      const diagram = parseCoordinates(source);
+      if (diagram) display({ kind: "diagram", diagram });
+      else report("请输入两个整数坐标点，每个坐标须在 −8 到 8 之间。");
+      return;
+    }
+    if (action === "vector") {
+      try {
+        const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+        display({
+          kind: "paper",
+          paper: buildVectorExam(seed, level, focus),
+          reason: "本地组卷 · " + (focus.length ? "加练 " + focus.slice(0, 3).join("、") : "覆盖基础考点") + "。",
+        });
+      } catch {
+        report("参数未通过校验，请换一组重试。");
+      }
+      return;
+    }
+    setPending(action);
+    try {
+      const { draft, error: problem } = await requestExamDraft({
+        source: action === "vision" ? "仅摘录当前教学资料页。" : source,
+        emphasis: action === "ai" && emphasis.trim() ? emphasis.trim() : undefined,
+        mode: action,
+        level,
+        confirm: true,
+        image: "image" in task ? task.image : undefined,
+      });
+      if (!draft) return report(problem ?? "生成失败，请再试。");
+      if (draft.kind === "notes") append(draft.notes);
+      else display(draft);
+    } catch {
+      report("连接中断，材料和上一版草稿已保留。请重试。");
+    } finally {
+      setPending(undefined);
+    }
   }
   function generate() {
-    report("");
-    tell("");
-    if (result?.kind === "paper" && !window.confirm("替换尚未保存的试卷草稿？如有修改，请先保存。")) return;
-    if (mode === "diagram") {
-      const diagram = parseCoordinates(source);
-      if (!diagram) {
-        report("请只输入两个整数坐标点，各分量须在 −8 到 8 之间。");
-        return;
-      }
-      return display({ kind: "diagram", diagram });
+    if (!canGenerate || request) return;
+    clearMessages();
+    if (active === "vector" && !/向量|基底|共线|模长|定比分点|平行四边形/.test(source)) {
+      report("向量专项需要平面向量材料。其他专题请切换到「各科出题」。");
+      return;
     }
-    if (mode === "vector" || mode === "guided") {
-      if (!/向量|基底|共线|模长|定比分点|平行四边形/.test(source)) {
-        report("向量专项需要平面向量的学习材料。其他专题请选择 AI 自主命题。");
-        return;
-      }
-      if (mode === "vector") {
-        const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-        try {
-          display({
-            kind: "paper",
-            paper: buildVectorExam(seed, level, focus),
-            reason:
-              "本地组合 · " +
-              (focus.length ? "加练 " + focus.slice(0, 3).join("、") : "覆盖基础考点") +
-              "。已按 8 道单选、4 道填空、4 道解答排版。",
-          });
-        } catch {
-          report("参数未通过校验，请换一组重试。");
-        }
-        return;
-      }
-    }
-    ask(mode);
+    if (result?.kind === "paper" || (mode !== "vector" && mode !== "diagram")) review({ action: mode });
+    else void run({ action: mode });
   }
-
+  function openArchive() {
+    clearMessages();
+    setPicker(true);
+  }
+  const library = { catalog, included, busy, add };
+  const sample = (
+    <button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-2 transition-colors hover:text-brand"
+      onClick={() => source || assets.length || emphasis || opened ? review({ action: "sample" }) : void run({ action: "sample" })}>
+      <Shapes className="size-4" />载入向量示例
+    </button>
+  );
   return (
-    <>
-      <fieldset
-        disabled={pending}
-        className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
-      >
-        <div className="min-w-0 rounded-xl border border-rule bg-surface p-4 sm:p-5">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <FileText className="size-5 text-brand" />
-            从档案选材
-          </h2>
-          <p className="mt-1 text-sm text-ink-2">已上课程、资料册与最近的群作业和反馈。一次最多 12 份。</p>
-          {catalog.length > 0 ? (
-            <>
-              <div className="mt-4 flex gap-2">
-                <select
-                  className="field max-w-28"
-                  aria-label="筛选科目"
-                  value={subject}
-                  onChange={(e) => filter(e.target.value)}
-                >
-                  <option value="">全部科目</option>
-                  {Array.from(new Set(catalog.map((c) => c.subject))).map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-                <input
-                  className="field min-w-0 flex-1"
-                  aria-label="搜索档案材料"
-                  placeholder="日期、章节或关键词"
-                  type="search"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
-              </div>
-              <div className="my-3 max-h-80 divide-y divide-rule overflow-y-auto border-y border-rule">
-                {shown.map((item) => (
-                  <label
-                    key={item.key}
-                    className="flex min-h-11 cursor-pointer items-start gap-3 px-1 py-3 hover:bg-paper has-checked:bg-brand-tint"
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 shrink-0 accent-brand"
-                      checked={selected.includes(item.key)}
-                      disabled={selected.length >= 12 && !selected.includes(item.key)}
-                      onChange={() =>
-                        pick(
-                          selected.includes(item.key)
-                            ? selected.filter((k) => k !== item.key)
-                            : [...selected, item.key],
-                        )
-                      }
-                    />
-                    <span className="min-w-0 wrap-anywhere">
-                      <span className="tabular block text-sm text-ink-2">
-                        {item.date}　{item.subject} · {item.kind}
-                      </span>
-                      {item.label}
-                    </span>
-                  </label>
-                ))}
-                {!shown.length && <p className="p-3 text-ink-2">没有符合条件的记录。</p>}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={!selected.length} onClick={() => load(selected)}>
-                  带入所选 {selected.length} 份
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={!shown.length || !subject}
-                  onClick={() => load(shown.slice(0, 12).map((s) => s.key))}
-                >
-                  取本科最近记录
-                </Button>
-                {selected.length > 0 && (
-                  <Button variant="ghost" onClick={() => pick([])}>
-                    清除勾选
-                  </Button>
+    <div className="exam-studio mx-auto max-w-[60rem]">
+      <StudioHeading />
+      <fieldset disabled={busy} className="min-w-0">
+        <div className="exam-composer relative" data-dragging={dragging}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            if (!busy) drag(true);
+          }}
+          onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) drag(false); }}
+          onDrop={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            accept(e.dataTransfer.files);
+          }}
+          onPaste={(e) => {
+            if (!e.clipboardData.files.length) return;
+            e.preventDefault();
+            accept(e.clipboardData.files);
+          }}>
+          {dragging && <div className="pointer-events-none absolute inset-2 z-10 flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-brand bg-brand-tint/95 font-semibold text-brand">
+            <UploadCloud className="size-8" />松开以预览文件
+          </div>}
+          <div className="mx-4 flex items-center justify-between border-b border-rule sm:mx-6">
+            <div role="group" aria-label="使用方式" className="flex w-full items-center justify-between gap-1 text-sm sm:w-auto sm:gap-5 md:gap-8 md:text-base">
+              {tools.map(({ mode: option, Icon, title }) => (
+                <button key={option} className="exam-mode" aria-pressed={active === option}
+                  onClick={() => { if (active !== option) { choose(option); clearMessages(); } }}>
+                  <Icon className="hidden size-4 sm:block md:size-5" aria-hidden />{title}
+                </button>
+              ))}
+            </div>
+            <div className="hidden md:block">{sample}</div>
+          </div>
+          <div className="px-4 sm:px-6">
+            <textarea ref={input} id="source" aria-label="核对学习材料" rows={5} maxLength={12000}
+              className="mt-4 block h-28 min-h-28 w-full resize-y sm:h-auto scroll-mt-20 bg-transparent text-base leading-relaxed text-ink placeholder:text-ink-3 focus-visible:outline-none sm:mt-5"
+              value={source} placeholder={prompts[active]}
+              onChange={(e) => {
+                setSource(e.target.value);
+                if (!e.target.value && !assets.length) include([]);
+                clearMessages();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  generate();
+                }
+              }} />
+            {assets.length > 0 && (
+              <select aria-label="打开档案附件" className="field mt-2 min-w-0 max-w-full"
+                value={opened && "id" in opened.source ? opened.source.id : ""}
+                onChange={(e) => preview(assets.find((a) => a.id === e.target.value))}>
+                <option value="">打开档案附件（{assets.length}）</option>
+                {assets.map((a, i) => <option key={a.id} value={a.id}>{i + 1} · {a.name}</option>)}
+              </select>
+            )}
+            {mode === "ai" && preferences && (
+              <div className="exam-arrive mt-2">
+                <div className="flex items-center gap-2 rounded-lg bg-paper px-3">
+                <input aria-label="填写命题要求" maxLength={240} value={emphasis}
+                  onChange={(e) => setEmphasis(e.target.value)}
+                  className="h-11 min-w-0 flex-1 bg-transparent text-base placeholder:text-ink-3"
+                  placeholder="例如，多考易混概念，减少机械计算" />
+                <Button variant="ghost" size="icon" aria-label="移除命题要求" onClick={() => { setEmphasis(""); showPreferences(false); }}><X /></Button>
+                </div>
+                {!emphasis && (
+                  <div className="flex flex-wrap gap-x-4 text-sm text-brand">
+                    {suggestions.map(([label, text]) => (
+                      <button key={label} className="min-h-11 hover:underline" onClick={() => setEmphasis(text)}>
+                        + {label}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
-            </>
-          ) : (
-            <p className="mt-4 rounded-md bg-paper p-3 text-ink-2">
-              暂无记录。可以直接粘贴反馈、打开笔记，或试用右侧示例。
-            </p>
-          )}
-          <div className="mt-5 border-t border-rule pt-4">
-            <MaterialReader
-              assets={assets}
-              busy={pending}
-              onAppend={append}
-              onImage={model.vision ? (img) => ask("vision", img) : undefined}
-            />
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 pb-2 sm:gap-x-6 sm:pb-3">
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md text-sm font-medium hover:text-brand focus-within:ring-2 focus-within:ring-brand">
+                <Paperclip className="size-4" aria-hidden />打开本机材料
+                <input type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.txt,.md" onChange={(e) => {
+                  if (e.target.files) accept(e.target.files);
+                  e.target.value = "";
+                }} />
+              </label>
+              <button className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium hover:text-brand" onClick={openArchive} aria-haspopup="dialog">
+                <FolderOpen className="size-4" />从档案选材{included.length > 0 && <span className="tabular text-brand">{included.length}</span>}
+              </button>
+              {mode === "ai" && (
+                <button className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium hover:text-brand aria-expanded:text-brand"
+                  aria-expanded={preferences} onClick={() => showPreferences(!preferences)}>
+                  <SlidersHorizontal className="size-4" />命题要求{emphasis.trim() && !preferences ? " · 已填" : ""}
+                </button>
+              )}
+              <div className={"ml-auto min-h-11 items-center gap-2 " + (source || opened || assets.length ? "flex" : "hidden sm:flex")}>
+                {(source || assets.length > 0 || opened) && (
+                  <Button size="icon" variant="ghost" aria-label="清空材料" onClick={() => review({ action: "clear" })}><Trash2 /></Button>
+                )}
+                <span className={"tabular text-xs " + (tooLong ? "text-danger" : "text-ink-3")}>{source.length} / 12000</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-[inherit] border-t border-rule bg-paper/55 px-4 py-3 sm:px-6 sm:py-4">
+            {paper ? (
+              <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 sm:w-auto sm:gap-x-4">
+                <div role="group" aria-label="难度" className="inline-flex rounded-xl border border-rule bg-surface p-0.5">
+                  {(["基础", "提高"] as const).map((value) => (
+                    <button key={value} aria-pressed={level === value} onClick={() => setLevel(value)}
+                      className="min-h-11 rounded-[0.6rem] px-3 sm:px-4 text-sm font-medium text-ink-2 transition-colors hover:text-brand aria-pressed:bg-brand-tint aria-pressed:text-brand">
+                      {value}
+                    </button>
+                  ))}
+                </div>
+                <span className="tabular text-xs text-ink-2 sm:text-sm">16 题 · 100 分 · 60 分钟</span>
+              </div>
+            ) : (
+              <p className="text-sm text-ink-2">{mode === "explain" ? "梳理条件、推导步骤和检验方法" : "坐标范围 −8 到 8，生成后可拖动端点"}</p>
+            )}
+            <div className="flex w-full grow items-center justify-end gap-3 sm:w-auto">
+              {result && <a href="#draft" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm text-brand">看草稿<ArrowDown className="size-4" /></a>}
+              <Button className="group flex-1 rounded-xl disabled:opacity-70 sm:flex-none" size="lg"
+                onClick={generate} disabled={!canGenerate} title="⌘ / Ctrl + Enter">
+                {busy ? <><LoaderCircle className="motion-safe:animate-spin" />处理中…</> :
+                  <>{title} <ArrowRight className="motion-safe:transition-transform group-hover:translate-x-0.5" /></>}
+              </Button>
+            </div>
           </div>
         </div>
-        <div className="min-w-0 space-y-4 rounded-xl border border-rule bg-surface p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="source" className="flex items-center gap-2 text-lg font-semibold">
-              <BookOpenCheck className="size-5 text-brand" />
-              核对学习材料
-            </label>
-            <button
-              className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand"
-              onClick={() => {
-                if (source.trim() && !window.confirm("替换材料框内容为匿名示例？")) return;
-                setSource(sampleNotes);
-                choose("vector");
-                report("");
-                tell("已载入两次示例课的要点，不会写回档案。");
-              }}
-            >
-              <Shapes className="size-4" />
-              载入向量示例
-            </button>
-          </div>
-          <textarea
-            id="source"
-            rows={9}
-            maxLength={12000}
-            className="field resize-y"
-            value={source}
-            onChange={(e) => {
-              setSource(e.target.value);
-              tell("");
-              report("");
-            }}
-            placeholder="粘贴老师反馈、笔记摘录或一道题。写清本次考查范围，把下节课预习内容单独标出。"
-          />
-          <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-ink-2">
-            <span>请移除姓名、学校和联系方式。原始附件不会随文字发送。</span>
-            <span className="tabular">{source.length} / 12000</span>
-          </div>
-          {notice && (
-            <p role="status" className="text-sm text-success">
-              {notice}
-            </p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 px-1 text-xs text-ink-2 sm:text-sm">
+          {active === "vector" ? (
+            <div className="flex flex-wrap items-center gap-x-4">
+              {model.model && <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                <input type="checkbox" className="size-4 accent-brand" checked={mode === "guided"}
+                  onChange={(e) => choose(e.target.checked ? "guided" : "vector")} />AI 选考点
+              </label>}
+              <span>{mode === "guided" ? "确认后由模型提炼考点，本站组卷。" : "本地组卷，不调用模型。"}
+                {mode === "vector" && focus.length > 0 && "加练 " + focus.slice(0, 3).join("、")}</span>
+            </div>
+          ) : !available ? (
+            <p className="text-warning">文本模型尚未配置，可使用向量专项或坐标演示。</p>
+          ) : (
+            <span>PDF、图片、TXT、MD 仅在浏览器中预览。</span>
           )}
-          <div className="flex flex-wrap gap-3">
-            <label className="min-w-0 flex-auto font-medium">
-              使用方式
-              <select
-                className="field mt-1"
-                value={mode}
-                onChange={(e) => {
-                  choose(e.target.value as Mode);
-                  report("");
-                }}
-              >
-                {(["vector", "guided", "ai", "explain", "diagram"] as const).map((m) => (
-                  <option value={m} key={m}>
-                    {options[m]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!["diagram", "explain"].includes(mode) && (
-              <label className="font-medium">
-                难度
-                <select
-                  className="field mt-1"
-                  value={level}
-                  onChange={(e) => setLevel(e.target.value === "基础" ? "基础" : "提高")}
-                >
-                  <option>基础</option>
-                  <option>提高</option>
-                </select>
-              </label>
-            )}
-          </div>
-          <p className="text-sm text-ink-2">{help[mode]}</p>
-          {needsAI && (
-            <p className={"text-sm " + (ready ? "text-ink-2" : "text-warning")}>
-              {ready ? model.host + " · " + model.model : "当前未配置文本模型。可先用本地组卷或坐标演示。"}
-            </p>
-          )}
-          {mode === "vector" && focus.length > 0 && (
-            <p className="text-sm font-medium text-brand">识别到　{focus.join(" · ")}</p>
-          )}
-          {error && (
-            <p className="text-danger" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={generate} disabled={pending || !ready || !source.trim() || source.length > 12000}>
-              {pending
-                ? "处理中…"
-                : mode === "diagram"
-                  ? "画出坐标图"
-                  : mode === "explain"
-                    ? "拆解这道题"
-                    : result?.kind === "paper"
-                      ? "重新组卷"
-                      : "生成专项卷"}
-              <ArrowRight />
-            </Button>
-            {result && (
-              <a href="#draft" className="inline-flex min-h-11 items-center gap-1 text-sm text-brand">
-                看草稿 <ArrowDown className="size-4" />
-              </a>
-            )}
-          </div>
+          <span className="md:hidden">{sample}</span>
+          <Link className="inline-flex min-h-11 items-center gap-1 hover:text-brand" href="/welcome/vectors" target="_blank">讲座示例<ArrowUpRight className="size-4" /></Link>
         </div>
       </fieldset>
-      <div ref={output} className="mt-8 scroll-mt-24" id="draft">
-        {result?.kind === "paper" ? (
-          <Draft key={revision} initial={result.paper} reason={result.reason} />
-        ) : result?.kind === "explain" ? (
-          <Teaching key={revision} explanation={result.explanation} />
-        ) : result?.kind === "diagram" ? (
-          <VectorLab key={revision} initial={result.diagram} />
-        ) : null}
-      </div>
-    </>
+      {pending && pending !== "archive" && <GenerationStatus action={pending} />}
+      {notice && <p role="status" className="mt-2 text-sm text-success">{notice}</p>}
+      {tooLong && <p role="alert" className="mt-2 text-sm text-danger">材料超过 12000 字，请先精简。</p>}
+      {!picker && error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+      {opened && (
+        <div ref={reader} tabIndex={-1} className="mt-4 scroll-mt-2 outline-none">
+          <MaterialReader key={opened.key} source={opened.source} close={() => { preview(); requestAnimationFrame(() => reveal(input.current)); }}
+            busy={busy} onAppend={append} onImage={model.vision ? (image) => review({ action: "vision", image }) : undefined} />
+          <button className="min-h-11 text-sm text-brand" onClick={() => reveal(input.current)}>返回出题区 ↑</button>
+        </div>
+      )}
+      {picker && <ArchivePicker {...library} error={error} close={() => { setPicker(false); report(""); }} />}
+      {request && <ReviewRequest request={request} model={model} text={source} emphasis={emphasis}
+        replace={result?.kind === "paper"} close={() => review(undefined)} proceed={() => void run(request)} />}
+      {result && (
+        <div ref={output} tabIndex={-1} className="exam-arrive mt-6 scroll-mt-3 outline-none" id="draft" key={revision} inert={busy}>
+          {result.kind === "paper" ? (
+            <Draft initial={result.paper} reason={result.reason} model={model} />
+          ) : result.kind === "explain" ? (
+            <Teaching explanation={result.explanation} />
+          ) : (
+            <VectorLab initial={result.diagram} />
+          )}
+        </div>
+      )}
+      <Library {...library} open={openArchive} savedCount={savedCount}>{children}</Library>
+    </div>
   );
 }

@@ -20,7 +20,7 @@ export const adminGroups: { title: string; links: AdminLink[] }[] = [
   ] },
   { title: "教学与资料", links: [
     { href: "/admin/lessons", label: "课程与纪要", icon: CalendarDays },
-    { href: "/admin/exams", label: "AI 备考", icon: BookOpenCheck, more: "拆解习题，生成专项卷" },
+    { href: "/admin/exams", label: "AI 出题", icon: BookOpenCheck, more: "拆解习题，生成专项卷" },
     { href: "/admin/courseware", label: "备课与课件", icon: Presentation, more: "制作 PPTX，发布讲解和自测" },
     { href: "/admin/upload", label: "上传资料", icon: FileUp },
     { href: "/admin/materials", label: "资料册", icon: FolderOpen },

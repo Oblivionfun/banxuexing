@@ -165,7 +165,7 @@ export function Priorities({ snapshot, subjects, scope }: Props) {
               </Link>
             ) : (
               <Link className={linkStyle} href="/admin/exams">
-                进入 AI 备考 →
+                进入 AI 出题 →
               </Link>
             )}
           </div>

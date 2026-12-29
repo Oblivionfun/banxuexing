@@ -2,6 +2,7 @@ import { describe, afterEach, it, expect, vi } from "vitest";
 import {
   accessSchema,
   assignmentSchema,
+  variantSchema,
   examSchema,
   parseCoordinates,
   sampleNotes,
@@ -9,9 +10,9 @@ import {
   vectorFocus,
   cleanStudyText,
 } from "@/lib/exam";
-import { buildVectorExam } from "@/lib/exam-build";
+import { buildVectorExam, vectorVariant } from "@/lib/exam-build";
 import { formulaError, renderFormula } from "@/lib/exam-math";
-import { examCapabilities, generateExamDraft } from "@/lib/services/exam-ai";
+import { examCapabilities, generateExamDraft, generateQuestionVariant } from "@/lib/services/exam-ai";
 
 const sample = buildVectorExam(1228, "提高", ["模长", "共线", "中点与定比分点"]);
 afterEach(() => {
@@ -78,6 +79,56 @@ describe("专项卷", () => {
     expect(assignmentSchema.safeParse({ ...base, mode: "vision", image: "https://example.invalid" }).success).toBe(
       false,
     );
+  });
+  it("教师要求只附在各科整卷请求里，限制长度并要求授权", async () => {
+    const input = { source: "示例向量课", level: "基础", mode: "ai", confirm: true, emphasis: "多考易混概念" };
+    expect(assignmentSchema.safeParse({ ...input, mode: "guided" }).success).toBe(false);
+    expect(assignmentSchema.safeParse({ ...input, mode: "explain" }).success).toBe(false);
+    expect(assignmentSchema.safeParse({ ...input, emphasis: "字".repeat(241) }).success).toBe(false);
+    expect(assignmentSchema.safeParse({ ...input, confirm: false }).success).toBe(false);
+    vi.stubEnv("EXAM_AI_MODEL", "model-a");
+    vi.stubEnv("EXAM_AI_BASE_URL", "https://provider.invalid/v1");
+    vi.stubEnv("EXAM_AI_API_KEY", "example-value");
+    const request = vi.fn(async (_url: unknown, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      expect(body.messages.at(-1).content).toMatch(/多考易混概念[\s\S]*示例向量课/);
+      return Response.json({ choices: [{ message: { content: JSON.stringify(sample) } }] });
+    });
+    vi.stubGlobal("fetch", request);
+    const result = await generateExamDraft(assignmentSchema.parse(input));
+    expect(result).toMatchObject({ kind: "paper", paper: { engine: "ai", level: "基础" } });
+    expect(request).toHaveBeenCalledOnce();
+  });
+  it("单题变式由服务端确定分值、题型并校验解析", async () => {
+    const input = { source: "示例考点与原题", level: "提高", kind: "choice", confirm: true };
+    expect(variantSchema.safeParse({ ...input, confirm: false }).success).toBe(false);
+    expect(variantSchema.safeParse({ ...input, source: "字".repeat(1025) }).success).toBe(false);
+    expect(variantSchema.safeParse({ ...input, kind: "unknown" }).success).toBe(false);
+    vi.stubEnv("EXAM_AI_MODEL", "model-a");
+    vi.stubEnv("EXAM_AI_BASE_URL", "https://provider.invalid/v1");
+    vi.stubEnv("EXAM_AI_API_KEY", "example-value");
+    const raw = { ...sample.questions[0], kind: "long", points: 99 };
+    const request = vi.fn(async () =>
+      Response.json({ choices: [{ message: { content: JSON.stringify(raw) } }] }),
+    );
+    vi.stubGlobal("fetch", request);
+    const item = await generateQuestionVariant(variantSchema.parse(input));
+    expect(item).toMatchObject({ kind: "choice", points: 5 });
+    raw.solution = "$x";
+    await expect(generateQuestionVariant(variantSchema.parse(input))).rejects.toThrow("formula");
+  });
+  it("本地变式覆盖每个题位，保留专题、题型与分数", () => {
+    for (const level of ["基础", "提高"] as const) {
+      const paper = buildVectorExam(27, level, ["中点与定比分点", "共线", "平行四边形"]);
+      for (const [i, original] of paper.questions.entries()) {
+        const variant = vectorVariant(paper, i, 113);
+        expect(variant).toMatchObject({ topic: original.topic, kind: original.kind, points: original.points });
+        expect(variant!.stem).not.toEqual(original.stem);
+        expect(paper.questions[i]).toBe(original);
+      }
+      expect(vectorVariant({ ...paper, engine: "ai" }, 0, 12)).toBeUndefined();
+      expect(vectorVariant(paper, 16, 12)).toBeUndefined();
+    }
   });
   it("按模型返回的课内重点组卷，模型服务只由服务端指定", async () => {
     vi.stubEnv("EXAM_AI_MODEL", "model-a");

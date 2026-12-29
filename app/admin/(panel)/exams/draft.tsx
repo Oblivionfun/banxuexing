@@ -1,15 +1,18 @@
 "use client";
 import { useState, useTransition } from "react";
+import { ArrowUp, CheckCheck, Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { PaperReader } from "@/components/exams/paper";
 import type { Exam, ExamQuestion } from "@/lib/exam";
 import { confirmExam } from "@/app/admin/exam-actions";
+import { Variant } from "./variant";
+import type { Model } from "./generation";
 
 function QuestionForm({ q, n, change }: { q: ExamQuestion; n: number; change: (q: ExamQuestion) => void }) {
   return (
-    <details className="my-2 rounded-lg border border-rule px-3">
-      <summary className="cursor-pointer py-3 text-sm font-medium text-brand">
+    <details className="min-w-0 grow rounded-lg border border-transparent px-1 open:basis-full open:border-rule open:bg-paper/60 hover:bg-paper">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-brand">
         校对第 {n} 题　·　{q.topic}
       </summary>
       <div className="space-y-3 pb-4">
@@ -71,7 +74,7 @@ function QuestionForm({ q, n, change }: { q: ExamQuestion; n: number; change: (q
   );
 }
 
-export function Draft({ initial, reason }: { initial: Exam; reason: string }) {
+export function Draft({ initial, reason, model }: { initial: Exam; reason: string; model: Model }) {
   const [paper, set] = useState(initial);
   const [checked, confirm] = useState(false);
   const [error, report] = useState("");
@@ -81,6 +84,9 @@ export function Draft({ initial, reason }: { initial: Exam; reason: string }) {
     confirm(false);
     report("");
     set(p);
+  }
+  function changeQuestion(index: number, question: ExamQuestion) {
+    update({ ...paper, questions: paper.questions.map((q, i) => (i === index ? question : q)) });
   }
   function save() {
     start(async () => {
@@ -94,41 +100,56 @@ export function Draft({ initial, reason }: { initial: Exam; reason: string }) {
     });
   }
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <fieldset disabled={busy} className="mx-auto min-w-0 max-w-4xl space-y-5">
+      <nav aria-label="校对导航" className="sticky top-14 z-10 flex items-center justify-between gap-2 border-y border-rule-strong bg-paper/95 text-sm font-medium backdrop-blur-sm">
+        <a className="inline-flex min-h-11 items-center gap-1 text-ink-2 hover:text-brand" href="#source">
+          <ArrowUp className="size-4" />材料
+        </a>
+        <div className="flex items-center gap-1 sm:gap-5">
+          {["单选", "填空", "解答"].map((name, i) => (
+            <a className="inline-flex min-h-11 min-w-11 items-center justify-center text-ink-2 hover:text-brand"
+              key={name} href={"#question-" + [1, 9, 13][i]}>
+              {name}题
+            </a>
+          ))}
+        </div>
+        <a href="#save-exam" className="inline-flex min-h-11 items-center gap-1 text-brand">
+          <CheckCheck className="hidden size-4 sm:block" />核对保存
+        </a>
+      </nav>
       <div>
-        <h2 className="text-xl font-semibold">核对试卷</h2>
-        <p className="mt-2 text-ink-2">{reason}</p>
-        <label className="mt-4 block">
-          卷名
-          <input
-            className="field mt-1"
-            maxLength={80}
-            value={paper.title}
-            onChange={(e) => update({ ...paper, title: e.target.value })}
-          />
-        </label>
-        <label className="mt-2 block">
-          考查范围
-          <textarea
-            rows={2}
-            className="field mt-1"
-            maxLength={280}
-            value={paper.scope}
-            onChange={(e) => update({ ...paper, scope: e.target.value })}
-          />
-        </label>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-semibold">核对试卷</h2>
+          <span className="text-sm text-ink-2">草稿 · 未保存</span>
+        </div>
+        <p className="mt-2 text-sm text-ink-2 wrap-anywhere">{reason}</p>
       </div>
       <PaperReader
         paper={paper}
+        titleEditor={
+          <label className="exam-no-print relative mt-4 block">
+            <textarea aria-label="卷名" rows={1} maxLength={80} value={paper.title}
+              className="block min-h-11 w-full resize-none rounded-lg border border-transparent px-7 py-1 text-center text-xl font-semibold transition-colors [field-sizing:content] hover:border-rule-strong focus:bg-paper sm:text-2xl"
+              placeholder="填写卷名" onChange={(e) => update({ ...paper, title: e.target.value })} />
+            <Pencil className="pointer-events-none absolute top-3 right-2 size-4 text-ink-3" aria-hidden />
+          </label>
+        }
+        scopeEditor={
+          <label className="exam-no-print relative mt-4 block">
+            <textarea aria-label="考查范围" rows={2} maxLength={280} value={paper.scope}
+              className="block min-h-11 w-full resize-y rounded-lg border border-transparent p-1 pr-8 text-base text-ink-2 transition-colors [field-sizing:content] hover:border-rule-strong focus:bg-paper"
+              placeholder="填写考查范围" onChange={(e) => update({ ...paper, scope: e.target.value })} />
+            <Pencil className="pointer-events-none absolute top-2 right-2 size-4 text-ink-3" aria-hidden />
+          </label>
+        }
         edit={(i) => (
-          <QuestionForm
-            n={i + 1}
-            q={paper.questions[i]}
-            change={(q) => update({ ...paper, questions: paper.questions.map((o, j) => (j === i ? q : o)) })}
-          />
+          <div className="my-2 flex flex-wrap items-start gap-x-3 border-b border-rule">
+            <QuestionForm n={i + 1} q={paper.questions[i]} change={(q) => changeQuestion(i, q)} />
+            <Variant paper={paper} index={i} model={model} change={(q) => changeQuestion(i, q)} />
+          </div>
         )}
       />
-      <div className="rounded-lg border border-rule bg-surface px-5 py-4">
+      <div id="save-exam" className="scroll-mt-16 rounded-xl border border-rule bg-surface px-5 py-4">
         <label className="flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
@@ -148,6 +169,6 @@ export function Draft({ initial, reason }: { initial: Exam; reason: string }) {
           {busy ? "正在保存…" : "确认保存专项卷"}
         </Button>
       </div>
-    </div>
+    </fieldset>
   );
 }
